@@ -31,7 +31,7 @@ describe('the form and the payload', () => {
     expect(p.customFields).toEqual([{ label: 'Driver', value: 'Raju' }]);
   });
   it('copes with a confirmation that has nothing yet', () => {
-    expect(formFromConfirmation(undefined)).toEqual({ travelDate: '', travellers: [], payment: { totalAmount: 0, received: 0, balanceDueDate: '', supplier: '', note: '' }, contacts: { coordinator: { name: '', numbers: [''] }, emergency: { name: '', numbers: [''] } }, showPricing: false, hotelBookings: [], notes: '', additionalServices: '', importantNotes: '', customFields: [] });
+    expect(formFromConfirmation(undefined)).toEqual({ travelDate: '', travellers: [], payment: { totalAmount: 0, received: 0, balanceDueDate: '', supplier: '', note: '' }, contacts: { coordinator: { name: '', numbers: [''] }, emergency: { name: '', numbers: [''] } }, showPricing: false, hotelBookings: [], notes: '', additionalServices: '', importantNotes: '', customFields: [], quoteNotes: { exclusions: [], paymentPolicy: [], cancellationPolicy: [], vehicleNotes: [], importantNotes: [] } });
     expect(toDateInput(null)).toBe('');
   });
   it('keeps the tour coordinator and the emergency contact with several numbers, leaving a blank box to type in', () => {
