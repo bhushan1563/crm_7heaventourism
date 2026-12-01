@@ -25,7 +25,9 @@ export const PriceTablesEditor = ({ tables, onChange, quotation }) => {
   const layout = tableLayout(tables[0]);
   const defaults = roomDefaults(quotation);
   const type = quotation?.quotationType || 'Package';
-  const AMOUNT_COLUMNS = type === 'Package' ? sheetColumns(type) : ALL_COLUMNS; // a package: Package and Airfare; a hotel: all four
+  // Package: show Package, Airfare, Additional Costing (always visible so the user can enter values; Visa/TCS are not part of a package price).
+  // All other types: all five columns.
+  const AMOUNT_COLUMNS = type === 'Package' ? ALL_COLUMNS.filter(([key]) => key !== 'visa' && key !== 'tcs') : ALL_COLUMNS;
 
   // A new row of a rooms table is the next of the client's rows that the table does not have yet (Extra bed, Child With bed ...).
   const nextRoomLabel = (table) => ROOM_ROW_LABELS.find((label) => !table.rows.some((r) => String(r.label || '').trim().toLowerCase() === label.toLowerCase())) || '';

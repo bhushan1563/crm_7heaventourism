@@ -207,6 +207,16 @@ export const updateConfirmation = async (req, res) => {
     const input = normalizeBookingInput(req.body, { payment: existing.payment, contacts: existing.contacts });
     if (!input.ok) return fail(res, input.message);
 
+    // Apply quote notes (exclusions, policies etc.) to the quote snapshot stored in this confirmation.
+    const quoteNoteSync = {};
+    if (input.data.quoteNotes) {
+      const qn = input.data.quoteNotes;
+      delete input.data.quoteNotes;
+      for (const key of ['exclusions', 'paymentPolicy', 'cancellationPolicy', 'vehicleNotes', 'importantNotes']) {
+        if (qn[key] !== undefined) { input.data[`quote.${key}`] = qn[key]; quoteNoteSync[key] = qn[key]; }
+      }
+    }
+
     let cleanItinerary = null;
     if (Array.isArray(req.body.itinerary)) {
       cleanItinerary = req.body.itinerary.map((day, idx) => ({
@@ -235,12 +245,15 @@ export const updateConfirmation = async (req, res) => {
     );
     if (!updated) return conflict();
 
-    // If itinerary was updated, sync to underlying quotation document as well
-    if (cleanItinerary && existing.quotationId) {
+    // Sync itinerary and any note changes back to the underlying quotation document.
+    const quotationSync = {};
+    if (cleanItinerary) quotationSync.itinerary = cleanItinerary;
+    Object.assign(quotationSync, quoteNoteSync);
+    if (existing.quotationId && Object.keys(quotationSync).length > 0) {
       await QuotationModel.updateOne(
         { _id: existing.quotationId },
-        { $set: { itinerary: cleanItinerary } }
-      ).catch((err) => console.error('Failed to sync quotation itinerary:', err));
+        { $set: quotationSync }
+      ).catch((err) => console.error('Failed to sync quotation:', err));
     }
 
     // Everything received: the guest moves on from "Confirmed" to "Confirmed & Payment received" (never the other way).

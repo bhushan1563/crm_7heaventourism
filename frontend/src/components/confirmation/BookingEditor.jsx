@@ -259,7 +259,68 @@ export const BookingEditor = ({ form, errors = {}, onChange, readOnly = false, h
         <p className="edit-hint">Printed on the confirmation, for the client. Use bold, colour or highlight for what matters.</p>
         <LazyRichTextEditor value={form.notes} onChange={(notes) => onChange({ notes })} maxLength={L.notes} minHeight={110} ariaLabel="Notes" placeholder="e.g. Airport pick-up at 10:30. Please carry a printed copy of this confirmation." disabled={readOnly} />
       </section>
+
+      <TermsLists form={form} onChange={onChange} readOnly={readOnly} />
     </div>
+  );
+};
+
+/** Editable lists for the terms that appear on the voucher: exclusions, payment policy, cancellation policy. */
+const TERM_SECTIONS = [
+  { key: 'exclusions', label: 'Exclusions', placeholder: 'e.g. Airfare / Train fare unless explicitly specified' },
+  { key: 'paymentPolicy', label: 'Payment Policy', placeholder: 'e.g. 40% Token advance payment at the time of booking confirmation.' },
+  { key: 'cancellationPolicy', label: 'Cancellation Policy', placeholder: 'e.g. No refund within 7 days of departure.' },
+  { key: 'vehicleNotes', label: 'Vehicle Notes', placeholder: 'e.g. AC vehicles will be switched off in hill areas.' },
+  { key: 'importantNotes', label: 'General Conditions', placeholder: 'e.g. Carry a valid photo ID at all times.' }
+];
+
+const TermsLists = ({ form, onChange, readOnly }) => {
+  const qn = form.quoteNotes || {};
+  const setList = (key, list) => onChange({ quoteNotes: { ...qn, [key]: list } });
+  const setItem = (key, i, value) => setList(key, (qn[key] || []).map((v, k) => (k === i ? value : v)));
+  const addItem = (key) => setList(key, [...(qn[key] || []), '']);
+  const removeItem = (key, i) => setList(key, (qn[key] || []).filter((_, k) => k !== i));
+
+  return (
+    <section className="glass-panel edit-section" aria-labelledby="be-terms">
+      <h3 id="be-terms" className="edit-section-title">Terms &amp; Conditions</h3>
+      <p className="edit-hint">Edit the terms that appear on the voucher — exclusions, payment policy and conditions. Changes here update the downloaded PDF.</p>
+      {TERM_SECTIONS.map(({ key, label, placeholder }) => {
+        const items = qn[key] || [];
+        return (
+          <div key={key} className="be-termlist">
+            <div className="be-termlist-head">
+              <span className="be-termlist-label">{label}</span>
+              {!readOnly && (
+                <button type="button" className="btn btn-outline-azure btn-sm" onClick={() => addItem(key)} disabled={items.length >= L.listItems}>
+                  <Plus size={13} /> <span>Add</span>
+                </button>
+              )}
+            </div>
+            {items.length === 0 && <p className="edit-hint" style={{ margin: '4px 0 8px' }}>No {label.toLowerCase()} on this booking.</p>}
+            {items.map((v, i) => (
+              <div key={i} className="be-termlist-row">
+                <input
+                  type="text"
+                  className="form-input"
+                  value={v}
+                  maxLength={L.listItem || 300}
+                  disabled={readOnly}
+                  placeholder={placeholder}
+                  aria-label={`${label} item ${i + 1}`}
+                  onChange={(e) => setItem(key, i, e.target.value)}
+                />
+                {!readOnly && (
+                  <button type="button" className="btn-icon btn-outline be-remove" onClick={() => removeItem(key, i)} aria-label={`Remove ${label} item ${i + 1}`} title="Remove">
+                    <Trash2 size={13} />
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        );
+      })}
+    </section>
   );
 };
 

@@ -21,7 +21,9 @@ export const CONFIRMATION_LIMITS = {
   hotels: 50,
   hotelNo: 60,
   hotelPhone: 40,
-  maxAmount: 1_000_000_000
+  maxAmount: 1_000_000_000,
+  listItem: 300,
+  listItems: 50
 };
 
 const TIME = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
@@ -241,6 +243,26 @@ export const normalizeBookingInput = (body, current = {}) => {
       fields.push({ label: label.value, value: value.value });
     }
     data.customFields = fields;
+  }
+
+  // Editable notes lists on the quote snapshot: exclusions, payment/cancellation policies, vehicle notes, general conditions.
+  if (body.quoteNotes !== undefined) {
+    if (!isPlainObject(body.quoteNotes)) return fail('The terms and conditions must be a set of fields.');
+    const qn = body.quoteNotes;
+    const quoteNotes = {};
+    for (const [key, label] of [['exclusions', 'exclusions'], ['paymentPolicy', 'payment policy'], ['cancellationPolicy', 'cancellation policy'], ['vehicleNotes', 'vehicle notes'], ['importantNotes', 'general conditions']]) {
+      if (qn[key] === undefined) continue;
+      if (!Array.isArray(qn[key])) return fail(`The ${label} must be a list.`);
+      if (qn[key].length > L.listItems) return fail(`The ${label} can have at most ${L.listItems} items.`);
+      const items = [];
+      for (const [i, raw] of qn[key].entries()) {
+        const r = line(raw, `item ${i + 1} of ${label}`, L.listItem);
+        if (!r.ok) return r;
+        if (r.value) items.push(r.value);
+      }
+      quoteNotes[key] = items;
+    }
+    data.quoteNotes = quoteNotes;
   }
 
   return { ok: true, data };

@@ -262,18 +262,20 @@ export const updateQuotation = async (req, res) => {
 
     // Keep the confirmed booking voucher snapshot in sync with any updates
     if (existing.confirmationId) {
-      await ConfirmationModel.updateOne(
-        { _id: existing.confirmationId },
-        {
-          $set: {
-            'quote.itinerary': updated.itinerary,
-            ...(updated.duration ? { duration: updated.duration, 'quote.duration': updated.duration } : {}),
-            ...(updated.destination ? { destination: updated.destination, 'quote.destination': updated.destination } : {}),
-            ...(updated.clientName ? { 'quote.clientName': updated.clientName } : {}),
-            ...(updated.paxDetails ? { 'quote.paxDetails': updated.paxDetails } : {})
-          }
-        }
-      ).catch((err) => console.error('Failed to sync confirmation:', err));
+      const sync = {
+        'quote.itinerary': updated.itinerary,
+        ...(updated.duration ? { duration: updated.duration, 'quote.duration': updated.duration } : {}),
+        ...(updated.destination ? { destination: updated.destination, 'quote.destination': updated.destination } : {}),
+        ...(updated.clientName ? { 'quote.clientName': updated.clientName } : {}),
+        ...(updated.paxDetails ? { 'quote.paxDetails': updated.paxDetails } : {}),
+        ...(updated.exclusions ? { 'quote.exclusions': updated.exclusions } : {}),
+        ...(updated.paymentPolicy ? { 'quote.paymentPolicy': updated.paymentPolicy } : {}),
+        ...(updated.cancellationPolicy ? { 'quote.cancellationPolicy': updated.cancellationPolicy } : {}),
+        ...(updated.vehicleNotes ? { 'quote.vehicleNotes': updated.vehicleNotes } : {}),
+        ...(updated.importantNotes ? { 'quote.importantNotes': updated.importantNotes } : {})
+      };
+      await ConfirmationModel.updateOne({ _id: existing.confirmationId }, { $set: sync })
+        .catch((err) => console.error('Failed to sync confirmation:', err));
     }
 
     res.json({

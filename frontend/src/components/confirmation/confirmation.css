@@ -86,6 +86,16 @@
 .cf-banner { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 11px 14px; border: 1px solid #a7f3d0; border-radius: 10px; background: #ecfdf5; color: #065f46; font-size: 0.86rem; }
 .cf-banner.is-cancelled { border-color: #fecaca; background: #fef2f2; color: #991b1b; }
 
+/* Terms & Conditions editable lists in BookingEditor */
+.be-termlist { display: flex; flex-direction: column; gap: 6px; padding: 10px 0; border-bottom: 1px solid var(--border-color); }
+.be-termlist:last-child { border-bottom: none; }
+.be-termlist-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 2px; }
+.be-termlist-label { font-size: 0.82rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-secondary); }
+.be-termlist-row { display: flex; align-items: center; gap: 6px; }
+.be-termlist-row .form-input { flex: 1; min-width: 0; }
+.be-remove { flex-shrink: 0; color: var(--text-muted); }
+.be-remove:hover { color: #dc2626; }
+
 @media (max-width: 760px) {
   .be-traveller { grid-template-columns: 1fr 1fr; }
   .be-name { grid-column: 1 / -1; }

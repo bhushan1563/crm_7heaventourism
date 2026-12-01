@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   Save,
@@ -246,7 +246,7 @@ export const QuotationBuilderPage = () => {
         setMaster(res.data);
         if (!isEditMode) setFormData((prev) => ({ ...prev, ...startingLists(prev, res.data) }));
       })
-      .catch(() => {});
+      .catch(() => { });
     return () => {
       cancelled = true;
     };
@@ -262,8 +262,8 @@ export const QuotationBuilderPage = () => {
           userService.getUsers()
         ]);
 
-        if (gRes.success) {setGuestsList(gRes.data);} else {showToast(gRes.message, 'error');}
-        if (uRes.success) {setUsersList(uRes.data);} else {showToast(uRes.message, 'error');}
+        if (gRes.success) { setGuestsList(gRes.data); } else { showToast(gRes.message, 'error'); }
+        if (uRes.success) { setUsersList(uRes.data); } else { showToast(uRes.message, 'error'); }
 
         if (isEditMode) {
           const qRes = await quotationService.getQuotationById(id);
@@ -497,9 +497,9 @@ export const QuotationBuilderPage = () => {
       ...(fillDetails ? detailsFrom(prev, itinerary) : {}),
       ...(copyLists
         ? {
-            packageDetails: { ...prev.packageDetails, inclusions: mergeLines(prev.packageDetails?.inclusions, plainLines(itinerary.inclusions)) },
-            exclusions: mergeLines(prev.exclusions, plainLines(itinerary.exclusions))
-          }
+          packageDetails: { ...prev.packageDetails, inclusions: mergeLines(prev.packageDetails?.inclusions, plainLines(itinerary.inclusions)) },
+          exclusions: mergeLines(prev.exclusions, plainLines(itinerary.exclusions))
+        }
         : {})
     }));
     showToast(`Added ${result.added} ${result.added === 1 ? 'day' : 'days'} from "${itinerary.title}". You can change anything here; the library itinerary stays as it was.`, 'success');
@@ -838,8 +838,6 @@ export const QuotationBuilderPage = () => {
     });
   };
 
-  const statusPicked = useRef(false); // the person chose a status themselves: it is saved as chosen
-
   // Save Quotation
   const handleSave = async (downloadAfter = false) => {
     if (!formData.clientName.trim()) {
@@ -880,10 +878,11 @@ export const QuotationBuilderPage = () => {
       const base = isVisa(formData)
         ? { ...formData, visa: visaPayload(formData.visa), visaFees: feesPayload(formData.visaFees) }
         : isLandService(formData) ? { ...formData, vehicles: vehiclesPayload(formData.vehicles) } : formData;
-      // A saved quotation is complete and ready: a 'Draft' moves on to 'Sent' upon saving, unless Draft was picked by hand in the Status list
-      const statusToSave = formData.status === 'Draft' && !statusPicked.current ? 'Sent' : (formData.status || 'Sent');
+      // A saved quotation is complete and ready: advance 'Draft' status to 'Sent' upon saving
+      const statusToSave = formData.status === 'Draft' ? 'Sent' : (formData.status || 'Sent');
       const baseWithStatus = { ...base, status: statusToSave };
       // The pricing tables belong to hotel and package quotations only; for any other type they are left out of the request.
+      const { priceTables: _tables, ...withoutTables } = base;
       const { priceTables: _tables, ...withoutTables } = baseWithStatus;
       // A hotel or package quotation always says whether it has pricing tables: an empty list is how one that went back to the usual price list clears them.
       const payload = layoutOf(formData) ? { ...withoutTables, priceTables: priceTablesPayload(formData.priceTables || []) } : withoutTables;
@@ -1262,10 +1261,7 @@ export const QuotationBuilderPage = () => {
                   <select
                     className="form-select"
                     value={formData.status}
-                    onChange={(e) => {
-                      statusPicked.current = true;
-                      setFormData({ ...formData, status: e.target.value });
-                    }}
+                    onChange={(e) => setFormData({ ...formData, status: e.target.value })}
                   >
                     {QUOTATION_STATUSES.map((status) => (
                       <option key={status} value={status}>{status}</option>
@@ -1528,72 +1524,24 @@ export const QuotationBuilderPage = () => {
 
               {/* Hotels Section (a single offer) */}
               {(formData.options || []).length === 0 && (
-              <div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
-                  <div>
-                    <div style={{ fontSize: '0.9rem', fontWeight: 800, color: 'var(--fg-0F172A)' }}>
-                      Accommodations & Hotel Stays ({formData.packageDetails?.hotels?.length || 0})
+                <div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
+                    <div>
+                      <div style={{ fontSize: '0.9rem', fontWeight: 800, color: 'var(--fg-0F172A)' }}>
+                        Accommodations & Hotel Stays ({formData.packageDetails?.hotels?.length || 0})
+                      </div>
+                      <div style={{ fontSize: '0.75rem', color: 'var(--fg-64748B)' }}>
+                        {formData.quotationType === 'Only Hotel'
+                          ? 'A hotel quotation uses hotels from your hotel list, with their photos and details.'
+                          : 'Add hotels with room category, meal plans, check-in/out dates, and star rating.'}
+                      </div>
                     </div>
-                    <div style={{ fontSize: '0.75rem', color: 'var(--fg-64748B)' }}>
-                      {formData.quotationType === 'Only Hotel'
-                        ? 'A hotel quotation uses hotels from your hotel list, with their photos and details.'
-                        : 'Add hotels with room category, meal plans, check-in/out dates, and star rating.'}
-                    </div>
-                  </div>
-                  <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                    {can('hotels', 'canRead') && (
-                      <button type="button" onClick={() => setHotelPicker({ mode: 'new' })} className="btn btn-primary btn-sm" title="Take a hotel from your hotel list">
-                        <Hotel size={14} />
-                        <span>Choose from hotel list</span>
-                      </button>
-                    )}
-                    {formData.quotationType !== 'Only Hotel' && (
-                      <button
-                        type="button"
-                        onClick={handleAddHotel}
-                        className="btn btn-outline-azure btn-sm"
-                      >
-                        <Plus size={14} />
-                        <span>Add Hotel Stay</span>
-                      </button>
-                    )}
-                    <button type="button" onClick={handleStartOptions} className="btn btn-outline btn-sm" title="Offer the guest several hotel choices, each with its own price">
-                      <Layers size={14} />
-                      <span>Offer hotel options</span>
-                    </button>
-                  </div>
-                </div>
-
-                {(!formData.packageDetails?.hotels || formData.packageDetails.hotels.length === 0) ? (
-                  <div
-                    style={{
-                      textAlign: 'center',
-                      padding: '28px 16px',
-                      borderRadius: '10px',
-                      border: '1px dashed var(--border-subtle)',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      alignItems: 'center',
-                      gap: '8px'
-                    }}
-                  >
-                    <Building2 size={32} style={{ color: 'var(--fg-0EA5E9)', opacity: 0.8 }} />
-                    <div style={{ fontWeight: 600, color: 'var(--text-primary)', fontSize: '0.85rem' }}>
-                      No Accommodations Added
-                    </div>
-                    <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', maxWidth: '360px' }}>
-                      {formData.quotationType === 'Only Hotel'
-                        ? 'Choose the hotel from your hotel list. If it is new, add it to the list from the same window.'
-                        : 'Take a hotel from your hotel list, or add a stay by hand with its room categories and meal plans.'}
-                    </div>
-                    <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', justifyContent: 'center' }}>
-                      {can('hotels', 'canRead') ? (
-                        <button type="button" onClick={() => setHotelPicker({ mode: 'new' })} className="btn btn-primary btn-sm">
-                          <Hotel size={13} />
+                    <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                      {can('hotels', 'canRead') && (
+                        <button type="button" onClick={() => setHotelPicker({ mode: 'new' })} className="btn btn-primary btn-sm" title="Take a hotel from your hotel list">
+                          <Hotel size={14} />
                           <span>Choose from hotel list</span>
                         </button>
-                      ) : (
-                        <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>You do not have permission to open the hotel list.</span>
                       )}
                       {formData.quotationType !== 'Only Hotel' && (
                         <button
@@ -1601,264 +1549,312 @@ export const QuotationBuilderPage = () => {
                           onClick={handleAddHotel}
                           className="btn btn-outline-azure btn-sm"
                         >
-                          <Plus size={13} />
+                          <Plus size={14} />
                           <span>Add Hotel Stay</span>
                         </button>
                       )}
+                      <button type="button" onClick={handleStartOptions} className="btn btn-outline btn-sm" title="Offer the guest several hotel choices, each with its own price">
+                        <Layers size={14} />
+                        <span>Offer hotel options</span>
+                      </button>
                     </div>
                   </div>
-                ) : (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                    {formData.packageDetails.hotels.map((h, idx) => (
-                      <div
-                        key={idx}
-                        style={{
-                          background: 'var(--bg-F8FAFC)',
-                          border: '1px solid var(--bd-CBD5E1)',
-                          borderRadius: '10px',
-                          padding: '14px',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: '10px',
-                          boxShadow: '0 1px 3px rgba(0,0,0,0.03)'
-                        }}
-                      >
-                        {/* Where this stay came from */}
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap', fontSize: '0.75rem' }}>
-                          {h.hotelId ? (
-                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', color: 'var(--fg-047857)', fontWeight: 700 }}>
-                              <CheckCircle2 size={14} aria-hidden="true" /> From the hotel list: its details and photos are copied here and can be changed
-                            </span>
-                          ) : (
-                            <span style={{ color: 'var(--fg-64748B)' }}>Typed by hand</span>
-                          )}
-                          {can('hotels', 'canRead') && (
-                            <button type="button" className="btn btn-outline btn-sm" onClick={() => setHotelPicker({ index: idx })}>
-                              <Hotel size={13} />
-                              <span>{h.hotelId ? 'Change hotel' : 'Choose from hotel list'}</span>
-                            </button>
-                          )}
-                        </div>
 
-                        {/* Row 1: City, Hotel Name, Star Rating, Nights, Delete */}
+                  {(!formData.packageDetails?.hotels || formData.packageDetails.hotels.length === 0) ? (
+                    <div
+                      style={{
+                        textAlign: 'center',
+                        padding: '28px 16px',
+                        borderRadius: '10px',
+                        border: '1px dashed var(--border-subtle)',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        gap: '8px'
+                      }}
+                    >
+                      <Building2 size={32} style={{ color: 'var(--fg-0EA5E9)', opacity: 0.8 }} />
+                      <div style={{ fontWeight: 600, color: 'var(--text-primary)', fontSize: '0.85rem' }}>
+                        No Accommodations Added
+                      </div>
+                      <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', maxWidth: '360px' }}>
+                        {formData.quotationType === 'Only Hotel'
+                          ? 'Choose the hotel from your hotel list. If it is new, add it to the list from the same window.'
+                          : 'Take a hotel from your hotel list, or add a stay by hand with its room categories and meal plans.'}
+                      </div>
+                      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', justifyContent: 'center' }}>
+                        {can('hotels', 'canRead') ? (
+                          <button type="button" onClick={() => setHotelPicker({ mode: 'new' })} className="btn btn-primary btn-sm">
+                            <Hotel size={13} />
+                            <span>Choose from hotel list</span>
+                          </button>
+                        ) : (
+                          <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>You do not have permission to open the hotel list.</span>
+                        )}
+                        {formData.quotationType !== 'Only Hotel' && (
+                          <button
+                            type="button"
+                            onClick={handleAddHotel}
+                            className="btn btn-outline-azure btn-sm"
+                          >
+                            <Plus size={13} />
+                            <span>Add Hotel Stay</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ) : (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                      {formData.packageDetails.hotels.map((h, idx) => (
                         <div
+                          key={idx}
                           style={{
-                            display: 'grid',
-                            gridTemplateColumns: '1.2fr 2fr 1fr 1fr 36px',
-                            gap: '8px',
-                            alignItems: 'center'
+                            background: 'var(--bg-F8FAFC)',
+                            border: '1px solid var(--bd-CBD5E1)',
+                            borderRadius: '10px',
+                            padding: '14px',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: '10px',
+                            boxShadow: '0 1px 3px rgba(0,0,0,0.03)'
                           }}
                         >
-                          <div>
-                            <label className="form-label" style={{ fontSize: '0.7rem' }}>City / Destination</label>
-                            <input
-                              type="text"
-                              className="form-input"
-                              placeholder="e.g. Varanasi"
-                              value={h.city || ''}
-                              readOnly={formData.quotationType === 'Only Hotel' && Boolean(h.hotelId)}
-                              onChange={(e) => handleUpdateHotel(idx, 'city', e.target.value)}
-                            />
+                          {/* Where this stay came from */}
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap', fontSize: '0.75rem' }}>
+                            {h.hotelId ? (
+                              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', color: 'var(--fg-047857)', fontWeight: 700 }}>
+                                <CheckCircle2 size={14} aria-hidden="true" /> From the hotel list: its details and photos are copied here and can be changed
+                              </span>
+                            ) : (
+                              <span style={{ color: 'var(--fg-64748B)' }}>Typed by hand</span>
+                            )}
+                            {can('hotels', 'canRead') && (
+                              <button type="button" className="btn btn-outline btn-sm" onClick={() => setHotelPicker({ index: idx })}>
+                                <Hotel size={13} />
+                                <span>{h.hotelId ? 'Change hotel' : 'Choose from hotel list'}</span>
+                              </button>
+                            )}
                           </div>
-                          <div>
-                            <label className="form-label" style={{ fontSize: '0.7rem' }}>Hotel Name</label>
-                            <input
-                              type="text"
-                              className="form-input"
-                              style={{ fontWeight: 700 }}
-                              placeholder="e.g. Hotel Rivatas"
-                              value={h.hotelName || ''}
-                              readOnly={formData.quotationType === 'Only Hotel' && Boolean(h.hotelId)}
-                              title={formData.quotationType === 'Only Hotel' && h.hotelId ? 'Use "Change hotel" to pick a different hotel' : undefined}
-                              onChange={(e) => handleUpdateHotel(idx, 'hotelName', e.target.value)}
-                            />
-                          </div>
-                          <div>
-                            <label className="form-label" style={{ fontSize: '0.7rem' }}>Star Rating</label>
-                            <select
-                              className="form-select"
-                              value={h.starRating || '4 star'}
-                              disabled={formData.quotationType === 'Only Hotel' && Boolean(h.hotelId)}
-                              onChange={(e) => handleUpdateHotel(idx, 'starRating', e.target.value)}
-                            >
-                              {HOTEL_STAR_RATINGS.map((option) => (
-                                <option key={option.value} value={option.value}>{option.label}</option>
-                              ))}
-                            </select>
-                          </div>
-                          <div>
-                            <label className="form-label" style={{ fontSize: '0.7rem' }}>Nights Duration</label>
-                            <input
-                              type="text"
-                              className="form-input"
-                              placeholder="e.g. 2 Nights"
-                              value={h.nights || ''}
-                              onChange={(e) => handleUpdateHotel(idx, 'nights', e.target.value)}
-                            />
-                          </div>
-                          <div style={{ alignSelf: 'flex-end', paddingBottom: '2px' }}>
-                            <button
-                              type="button"
-                              onClick={() => handleRemoveHotel(idx)}
-                              className="btn btn-danger btn-sm btn-icon"
-                              title="Remove Hotel"
-                            >
-                              <Trash2 size={14} />
-                            </button>
-                          </div>
-                        </div>
 
-                        {/* Row 2: Room Category, Meal Plan, Check-In, Check-Out, No of Rooms */}
-                        <div style={{ display: 'grid', gridTemplateColumns: '1.5fr 1.1fr 1fr ', gap: '8px' }}>
-                          <div>
-                            <label className="form-label" style={{ fontSize: '0.7rem' }}>Room Category / Type</label>
-                            <input
-                              type="text"
-                              className="form-input"
-                              placeholder="e.g. Deluxe Room / Suite"
-                              value={h.roomCategory || ''}
-                              list={`stay-rooms-${idx}`}
-                              onChange={(e) => handleUpdateHotel(idx, 'roomCategory', e.target.value)}
-                            />
-                            <datalist id={`stay-rooms-${idx}`}>
-                              {(h.roomOptions || []).map((room) => (
-                                <option key={room} value={room} />
-                              ))}
-                            </datalist>
-                          </div>
-                          <div>
-                            <label className="form-label" style={{ fontSize: '0.7rem' }}>Meal Plan</label>
-                            <select
-                              className="form-select"
-                              value={h.mealPlan || 'CP (Breakfast Only)'}
-                              onChange={(e) => handleUpdateHotel(idx, 'mealPlan', e.target.value)}
-                            >
-                              {MEAL_PLANS.map((option) => (
-                                <option key={option.value} value={option.value}>{option.label}</option>
-                              ))}
-                            </select>
-                          </div>
-                          <div>
-                            <label className="form-label" style={{ fontSize: '0.7rem' }}>No. of Rooms</label>
-                            <input
-                              type="text"
-                              className="form-input"
-                              placeholder="e.g. 2 Rooms"
-                              value={h.noOfRooms || ''}
-                              onChange={(e) => handleUpdateHotel(idx, 'noOfRooms', e.target.value)}
-                            />
-                          </div>
-                        </div>
-                        <div style={{ display: 'grid', gridTemplateColumns: '1.8fr 1.2fr 1.2fr', gap: '8px' }}>
-                          <div>
-                            <label className="form-label" style={{ fontSize: '0.7rem' }}>Check-in Date</label>
-                            <input
-                              type="date"
-                              className="form-input"
-                              value={toInputDate(h.checkInDate)}
-                              onChange={(e) => handleUpdateHotel(idx, 'checkInDate', e.target.value)}
-                            />
-                          </div>
-                          <div>
-                            <label className="form-label" style={{ fontSize: '0.7rem' }}>Check-out Date</label>
-                            <input
-                              type="date"
-                              className="form-input"
-                              value={toInputDate(h.checkOutDate)}
-                              onChange={(e) => handleUpdateHotel(idx, 'checkOutDate', e.target.value)}
-                            />
-                          </div>
-                        </div>
-
-                        {/* Row 3: Hotel Address and Contact Details */}
-                        < div style={{ display: 'grid', gridTemplateColumns: '1.8fr 1.2fr 1.2fr', gap: '8px' }}>
-                          <input
-                            type="text"
-                            className="form-input"
-                            style={{ fontSize: '0.8rem' }}
-                            placeholder="Hotel Address (e.g. Near The Mall, Alkapuri)"
-                            value={h.address || ''}
-                            onChange={(e) => handleUpdateHotel(idx, 'address', e.target.value)}
-                          />
-                          <input
-                            type="text"
-                            className="form-input"
-                            style={{ fontSize: '0.8rem' }}
-                            placeholder="Phone / Desk Contact"
-                            value={h.contactNumber || ''}
-                            onChange={(e) => handleUpdateHotel(idx, 'contactNumber', e.target.value)}
-                          />
-                          <input
-                            type="text"
-                            className="form-input"
-                            style={{ fontSize: '0.8rem' }}
-                            placeholder="Email / Contact Person"
-                            value={h.email || h.contactPerson || ''}
-                            onChange={(e) => {
-                              handleUpdateHotel(idx, 'email', e.target.value);
-                              handleUpdateHotel(idx, 'contactPerson', e.target.value);
+                          {/* Row 1: City, Hotel Name, Star Rating, Nights, Delete */}
+                          <div
+                            style={{
+                              display: 'grid',
+                              gridTemplateColumns: '1.2fr 2fr 1fr 1fr 36px',
+                              gap: '8px',
+                              alignItems: 'center'
                             }}
-                          />
-                        </div>
-
-                        {/* The room rates of this stay: per room per night, the nights, the rooms and the total of each row. */}
-                        {formData.quotationType !== 'Only Hotel' && (
-                          <RateTable stay={h} where={`hotel stay ${idx + 1}`} onChange={(rates) => handleUpdateHotel(idx, 'rates', rates)} />
-                        )}
-
-                        {/* What the hotel quotation shows besides the basics: photos, amenities, check-in / check-out times */}
-                        <details className="stay-more" open={Boolean(h.photos?.length || h.amenities?.length)}>
-                          <summary>
-                            Photos, amenities and times ({h.photos?.length || 0} {(h.photos?.length || 0) === 1 ? 'photo' : 'photos'}, {h.amenities?.length || 0} {(h.amenities?.length || 0) === 1 ? 'amenity' : 'amenities'})
-                          </summary>
-                          <div className="stay-more-body">
-                            <PhotoGallery
-                              photos={h.photos || []}
-                              onChange={(photos) => handleUpdateHotel(idx, 'photos', photos)}
-                              purpose="quotation"
-                              max={6}
-                              label={`Photos of ${h.hotelName || `hotel stay ${idx + 1}`}`}
-                              help="Shown with this hotel in the quotation and its PDF. The first photo is the large one."
-                            />
+                          >
                             <div>
-                              <span className="form-label">Amenities</span>
-                              <TagInput
-                                tags={h.amenities || []}
-                                onChange={(amenities) => handleUpdateHotel(idx, 'amenities', amenities)}
-                                rules={AMENITY_RULES}
-                                label={`Add an amenity to hotel stay ${idx + 1}`}
-                                removeLabel="Remove amenity"
-                                placeholder="e.g. Swimming pool, Free WiFi"
+                              <label className="form-label" style={{ fontSize: '0.7rem' }}>City / Destination</label>
+                              <input
+                                type="text"
+                                className="form-input"
+                                placeholder="e.g. Varanasi"
+                                value={h.city || ''}
+                                readOnly={formData.quotationType === 'Only Hotel' && Boolean(h.hotelId)}
+                                onChange={(e) => handleUpdateHotel(idx, 'city', e.target.value)}
                               />
                             </div>
-                            <div className="stay-times">
-                              <div>
-                                <label className="form-label" htmlFor={`stay-in-${idx}`}>Check-in time</label>
-                                <input id={`stay-in-${idx}`} type="time" className="form-input" value={h.checkInTime || ''} onChange={(e) => handleUpdateHotel(idx, 'checkInTime', e.target.value)} />
-                              </div>
-                              <div>
-                                <label className="form-label" htmlFor={`stay-out-${idx}`}>Check-out time</label>
-                                <input id={`stay-out-${idx}`} type="time" className="form-input" value={h.checkOutTime || ''} onChange={(e) => handleUpdateHotel(idx, 'checkOutTime', e.target.value)} />
-                              </div>
+                            <div>
+                              <label className="form-label" style={{ fontSize: '0.7rem' }}>Hotel Name</label>
+                              <input
+                                type="text"
+                                className="form-input"
+                                style={{ fontWeight: 700 }}
+                                placeholder="e.g. Hotel Rivatas"
+                                value={h.hotelName || ''}
+                                readOnly={formData.quotationType === 'Only Hotel' && Boolean(h.hotelId)}
+                                title={formData.quotationType === 'Only Hotel' && h.hotelId ? 'Use "Change hotel" to pick a different hotel' : undefined}
+                                onChange={(e) => handleUpdateHotel(idx, 'hotelName', e.target.value)}
+                              />
+                            </div>
+                            <div>
+                              <label className="form-label" style={{ fontSize: '0.7rem' }}>Star Rating</label>
+                              <select
+                                className="form-select"
+                                value={h.starRating || '4 star'}
+                                disabled={formData.quotationType === 'Only Hotel' && Boolean(h.hotelId)}
+                                onChange={(e) => handleUpdateHotel(idx, 'starRating', e.target.value)}
+                              >
+                                {HOTEL_STAR_RATINGS.map((option) => (
+                                  <option key={option.value} value={option.value}>{option.label}</option>
+                                ))}
+                              </select>
+                            </div>
+                            <div>
+                              <label className="form-label" style={{ fontSize: '0.7rem' }}>Nights Duration</label>
+                              <input
+                                type="text"
+                                className="form-input"
+                                placeholder="e.g. 2 Nights"
+                                value={h.nights || ''}
+                                onChange={(e) => handleUpdateHotel(idx, 'nights', e.target.value)}
+                              />
+                            </div>
+                            <div style={{ alignSelf: 'flex-end', paddingBottom: '2px' }}>
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveHotel(idx)}
+                                className="btn btn-danger btn-sm btn-icon"
+                                title="Remove Hotel"
+                              >
+                                <Trash2 size={14} />
+                              </button>
                             </div>
                           </div>
-                        </details>
-                      </div>
-                    ))}
-                  </div>
-                )}
 
-                <div className="form-group" style={{ marginTop: '14px' }}>
-                  <label className="form-label">General Room Allocation Info</label>
-                  <FormattedLine
-                    value={formData.packageDetails?.roomInfo || ''}
-                    placeholder="e.g. 2 Double Rooms + 1 Extra Mattress"
-                    ariaLabel="General room allocation info"
-                    maxLength={300}
-                    onChange={(value) => setFormData((prev) => ({ ...prev, packageDetails: { ...prev.packageDetails, roomInfo: value } }))}
-                  />
+                          {/* Row 2: Room Category, Meal Plan, Check-In, Check-Out, No of Rooms */}
+                          <div style={{ display: 'grid', gridTemplateColumns: '1.5fr 1.1fr 1fr ', gap: '8px' }}>
+                            <div>
+                              <label className="form-label" style={{ fontSize: '0.7rem' }}>Room Category / Type</label>
+                              <input
+                                type="text"
+                                className="form-input"
+                                placeholder="e.g. Deluxe Room / Suite"
+                                value={h.roomCategory || ''}
+                                list={`stay-rooms-${idx}`}
+                                onChange={(e) => handleUpdateHotel(idx, 'roomCategory', e.target.value)}
+                              />
+                              <datalist id={`stay-rooms-${idx}`}>
+                                {(h.roomOptions || []).map((room) => (
+                                  <option key={room} value={room} />
+                                ))}
+                              </datalist>
+                            </div>
+                            <div>
+                              <label className="form-label" style={{ fontSize: '0.7rem' }}>Meal Plan</label>
+                              <select
+                                className="form-select"
+                                value={h.mealPlan || 'CP (Breakfast Only)'}
+                                onChange={(e) => handleUpdateHotel(idx, 'mealPlan', e.target.value)}
+                              >
+                                {MEAL_PLANS.map((option) => (
+                                  <option key={option.value} value={option.value}>{option.label}</option>
+                                ))}
+                              </select>
+                            </div>
+                            <div>
+                              <label className="form-label" style={{ fontSize: '0.7rem' }}>No. of Rooms</label>
+                              <input
+                                type="text"
+                                className="form-input"
+                                placeholder="e.g. 2 Rooms"
+                                value={h.noOfRooms || ''}
+                                onChange={(e) => handleUpdateHotel(idx, 'noOfRooms', e.target.value)}
+                              />
+                            </div>
+                          </div>
+                          <div style={{ display: 'grid', gridTemplateColumns: '1.8fr 1.2fr 1.2fr', gap: '8px' }}>
+                            <div>
+                              <label className="form-label" style={{ fontSize: '0.7rem' }}>Check-in Date</label>
+                              <input
+                                type="date"
+                                className="form-input"
+                                value={toInputDate(h.checkInDate)}
+                                onChange={(e) => handleUpdateHotel(idx, 'checkInDate', e.target.value)}
+                              />
+                            </div>
+                            <div>
+                              <label className="form-label" style={{ fontSize: '0.7rem' }}>Check-out Date</label>
+                              <input
+                                type="date"
+                                className="form-input"
+                                value={toInputDate(h.checkOutDate)}
+                                onChange={(e) => handleUpdateHotel(idx, 'checkOutDate', e.target.value)}
+                              />
+                            </div>
+                          </div>
+
+                          {/* Row 3: Hotel Address and Contact Details */}
+                          < div style={{ display: 'grid', gridTemplateColumns: '1.8fr 1.2fr 1.2fr', gap: '8px' }}>
+                            <input
+                              type="text"
+                              className="form-input"
+                              style={{ fontSize: '0.8rem' }}
+                              placeholder="Hotel Address (e.g. Near The Mall, Alkapuri)"
+                              value={h.address || ''}
+                              onChange={(e) => handleUpdateHotel(idx, 'address', e.target.value)}
+                            />
+                            <input
+                              type="text"
+                              className="form-input"
+                              style={{ fontSize: '0.8rem' }}
+                              placeholder="Phone / Desk Contact"
+                              value={h.contactNumber || ''}
+                              onChange={(e) => handleUpdateHotel(idx, 'contactNumber', e.target.value)}
+                            />
+                            <input
+                              type="text"
+                              className="form-input"
+                              style={{ fontSize: '0.8rem' }}
+                              placeholder="Email / Contact Person"
+                              value={h.email || h.contactPerson || ''}
+                              onChange={(e) => {
+                                handleUpdateHotel(idx, 'email', e.target.value);
+                                handleUpdateHotel(idx, 'contactPerson', e.target.value);
+                              }}
+                            />
+                          </div>
+
+                          {/* The room rates of this stay: per room per night, the nights, the rooms and the total of each row. */}
+                          {formData.quotationType !== 'Only Hotel' && (
+                            <RateTable stay={h} where={`hotel stay ${idx + 1}`} onChange={(rates) => handleUpdateHotel(idx, 'rates', rates)} />
+                          )}
+
+                          {/* What the hotel quotation shows besides the basics: photos, amenities, check-in / check-out times */}
+                          <details className="stay-more" open={Boolean(h.photos?.length || h.amenities?.length)}>
+                            <summary>
+                              Photos, amenities and times ({h.photos?.length || 0} {(h.photos?.length || 0) === 1 ? 'photo' : 'photos'}, {h.amenities?.length || 0} {(h.amenities?.length || 0) === 1 ? 'amenity' : 'amenities'})
+                            </summary>
+                            <div className="stay-more-body">
+                              <PhotoGallery
+                                photos={h.photos || []}
+                                onChange={(photos) => handleUpdateHotel(idx, 'photos', photos)}
+                                purpose="quotation"
+                                max={6}
+                                label={`Photos of ${h.hotelName || `hotel stay ${idx + 1}`}`}
+                                help="Shown with this hotel in the quotation and its PDF. The first photo is the large one."
+                              />
+                              <div>
+                                <span className="form-label">Amenities</span>
+                                <TagInput
+                                  tags={h.amenities || []}
+                                  onChange={(amenities) => handleUpdateHotel(idx, 'amenities', amenities)}
+                                  rules={AMENITY_RULES}
+                                  label={`Add an amenity to hotel stay ${idx + 1}`}
+                                  removeLabel="Remove amenity"
+                                  placeholder="e.g. Swimming pool, Free WiFi"
+                                />
+                              </div>
+                              <div className="stay-times">
+                                <div>
+                                  <label className="form-label" htmlFor={`stay-in-${idx}`}>Check-in time</label>
+                                  <input id={`stay-in-${idx}`} type="time" className="form-input" value={h.checkInTime || ''} onChange={(e) => handleUpdateHotel(idx, 'checkInTime', e.target.value)} />
+                                </div>
+                                <div>
+                                  <label className="form-label" htmlFor={`stay-out-${idx}`}>Check-out time</label>
+                                  <input id={`stay-out-${idx}`} type="time" className="form-input" value={h.checkOutTime || ''} onChange={(e) => handleUpdateHotel(idx, 'checkOutTime', e.target.value)} />
+                                </div>
+                              </div>
+                            </div>
+                          </details>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="form-group" style={{ marginTop: '14px' }}>
+                    <label className="form-label">General Room Allocation Info</label>
+                    <FormattedLine
+                      value={formData.packageDetails?.roomInfo || ''}
+                      placeholder="e.g. 2 Double Rooms + 1 Extra Mattress"
+                      ariaLabel="General room allocation info"
+                      maxLength={300}
+                      onChange={(value) => setFormData((prev) => ({ ...prev, packageDetails: { ...prev.packageDetails, roomInfo: value } }))}
+                    />
+                  </div>
                 </div>
-              </div>
               )}
 
               {/* Inclusions */}
@@ -2841,59 +2837,59 @@ export const QuotationBuilderPage = () => {
 
               {/* Vehicle Guidelines (not for a visa, and not for a hotel quotation: they are not printed there) */}
               {!isVisa(formData) && formData.quotationType !== 'Only Hotel' && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <div style={{ fontSize: '0.88rem', fontWeight: 700, color: 'var(--fg-0369A1)', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <span style={{ fontWeight: 800 }}>•</span>
-                    <span>Vehicle Guidelines (❖ Points) ({(formData.vehicleNotes || []).length})</span>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div style={{ fontSize: '0.88rem', fontWeight: 700, color: 'var(--fg-0369A1)', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                      <span style={{ fontWeight: 800 }}>•</span>
+                      <span>Vehicle Guidelines (❖ Points) ({(formData.vehicleNotes || []).length})</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleAddVehicleNote}
+                      className="btn btn-outline-azure btn-sm"
+                    >
+                      <Plus size={14} />
+                      <span>Add Guideline</span>
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    onClick={handleAddVehicleNote}
-                    className="btn btn-outline-azure btn-sm"
-                  >
-                    <Plus size={14} />
-                    <span>Add Guideline</span>
-                  </button>
-                </div>
 
-                {(!formData.vehicleNotes || formData.vehicleNotes.length === 0) ? (
-                  <div
-                    style={{
-                      textAlign: 'center',
-                      padding: '18px',
-                      borderRadius: '8px',
-                      border: '1px dashed var(--border-subtle)',
-                      fontSize: '0.8rem',
-                      color: 'var(--text-muted)'
-                    }}
-                  >
-                    No vehicle guidelines added.
-                  </div>
-                ) : (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                    {formData.vehicleNotes.map((vn, idx) => (
-                      <div key={idx} style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                        <span style={{ color: 'var(--fg-0369A1)', fontWeight: 800, minWidth: '14px', textAlign: 'center' }}>❖</span>
-                        <FormattedLine
-                          value={vn}
-                          placeholder="e.g. AC will be switched off in ghat sections..."
-                          ariaLabel={`Vehicle note ${idx + 1}`}
-                          onChange={(value) => handleUpdateVehicleNote(idx, value)}
-                        />
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveVehicleNote(idx)}
-                          className="btn btn-danger btn-sm btn-icon"
-                          title="Remove Guideline"
-                        >
-                          <Trash2 size={13} />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
+                  {(!formData.vehicleNotes || formData.vehicleNotes.length === 0) ? (
+                    <div
+                      style={{
+                        textAlign: 'center',
+                        padding: '18px',
+                        borderRadius: '8px',
+                        border: '1px dashed var(--border-subtle)',
+                        fontSize: '0.8rem',
+                        color: 'var(--text-muted)'
+                      }}
+                    >
+                      No vehicle guidelines added.
+                    </div>
+                  ) : (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                      {formData.vehicleNotes.map((vn, idx) => (
+                        <div key={idx} style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                          <span style={{ color: 'var(--fg-0369A1)', fontWeight: 800, minWidth: '14px', textAlign: 'center' }}>❖</span>
+                          <FormattedLine
+                            value={vn}
+                            placeholder="e.g. AC will be switched off in ghat sections..."
+                            ariaLabel={`Vehicle note ${idx + 1}`}
+                            onChange={(value) => handleUpdateVehicleNote(idx, value)}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveVehicleNote(idx)}
+                            className="btn btn-danger btn-sm btn-icon"
+                            title="Remove Guideline"
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
               )}
 
               {/* Important Notes & Terms */}

@@ -81,7 +81,14 @@ export const formFromConfirmation = (c) => ({
   notes: c?.notes || '',
   additionalServices: c?.additionalServices || '',
   importantNotes: c?.importantNotes || '',
-  customFields: (c?.customFields || []).map((f) => ({ label: f.label || '', value: f.value || '' }))
+  customFields: (c?.customFields || []).map((f) => ({ label: f.label || '', value: f.value || '' })),
+  quoteNotes: {
+    exclusions: (c?.quote?.exclusions || []).map(String),
+    paymentPolicy: (c?.quote?.paymentPolicy || []).map(String),
+    cancellationPolicy: (c?.quote?.cancellationPolicy || []).map(String),
+    vehicleNotes: (c?.quote?.vehicleNotes || []).map(String),
+    importantNotes: (c?.quote?.importantNotes || []).map(String)
+  }
 });
 
 /** The form as the server wants it. */
@@ -95,7 +102,8 @@ export const bookingPayload = (form) => ({
   notes: form.notes,
   additionalServices: form.additionalServices || '',
   importantNotes: form.importantNotes || '',
-  customFields: form.customFields.map((f) => ({ label: f.label.trim(), value: f.value.trim() }))
+  customFields: form.customFields.map((f) => ({ label: f.label.trim(), value: f.value.trim() })),
+  quoteNotes: form.quoteNotes || {}
 });
 
 const isRealDate = (text) => {
