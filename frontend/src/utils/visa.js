@@ -109,7 +109,8 @@ export const visaIssue = (quotation) => {
 export const visaProblem = (quotation) => visaIssue(quotation)?.message ?? null;
 
 /** The fees as the server wants them. */
-export const feesPayload = (fees) => (fees || []).map((f) => ({ label: String(f.label || '').trim(), amount: Number(f.amount) || 0, per: f.per === 'group' ? 'group' : 'applicant' }));
+export const feesPayload = (fees) =>
+  (Array.isArray(fees) ? fees : []).filter((f) => f && typeof f === 'object').map((f) => ({ label: String(f.label || '').trim(), amount: Number(f.amount) || 0, per: f.per === 'group' ? 'group' : 'applicant' }));
 
 /** The visa details as the server wants them (the applicants as a number). */
-export const visaPayload = (visa) => ({ ...(visa || {}), applicants: Number(visa?.applicants) || 1 });
+export const visaPayload = (visa) => ({ ...(visa && typeof visa === 'object' ? visa : {}), applicants: Number(visa?.applicants) || 1 });

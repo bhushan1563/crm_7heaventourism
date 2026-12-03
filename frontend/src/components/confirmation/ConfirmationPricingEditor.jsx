@@ -25,7 +25,8 @@ export const ConfirmationPricingEditor = ({
   readOnly = false
 }) => {
   const qd = form.quoteDetails || {};
-  const pricing = qd.pricing || {};
+  const pricing = qd.pricing && typeof qd.pricing === 'object' ? qd.pricing : {};
+  const pricingItems = Array.isArray(pricing.items) ? pricing.items : [];
   const virtualQuotation = {
     quotationType,
     duration: form.duration,
@@ -103,37 +104,37 @@ export const ConfirmationPricingEditor = ({
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ fontWeight: 700, fontSize: '0.86rem' }}>Pricing Components ({(pricing.items || []).length})</span>
+              <span style={{ fontWeight: 700, fontSize: '0.86rem' }}>Pricing Components ({pricingItems.length})</span>
               {!readOnly && (
                 <button
                   type="button"
                   className="btn btn-outline-azure btn-sm"
-                  onClick={() => recalcFromItems([...(pricing.items || []), { id: `addon_${Date.now()}`, name: 'Extra Service', costPerPerson: 0, note: 'Per person', isIncluded: true, type: 'per_person' }])}
+                  onClick={() => recalcFromItems([...pricingItems, { id: `addon_${Date.now()}`, name: 'Extra Service', costPerPerson: 0, note: 'Per person', isIncluded: true, type: 'per_person' }])}
                 >
                   <Plus size={13} /> <span>Add Component</span>
                 </button>
               )}
             </div>
 
-            {(pricing.items || []).length > 0 ? (
+            {pricingItems.length > 0 ? (
               <div className="be-rows">
-                {(pricing.items || []).map((item, idx) => (
+                {pricingItems.map((item, idx) => (
                   <div key={item.id || idx} className="be-hotel" style={{ gap: '8px' }}>
                     <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 2fr auto', gap: '8px', alignItems: 'end' }}>
                       <div>
                         <label className="form-label">Component Name</label>
-                        <input type="text" className="form-input" disabled={readOnly} value={item.name || ''} onChange={(e) => recalcFromItems(pricing.items.map((x, k) => (k === idx ? { ...x, name: e.target.value } : x)))} />
+                        <input type="text" className="form-input" disabled={readOnly} value={item.name || ''} onChange={(e) => recalcFromItems(pricingItems.map((x, k) => (k === idx ? { ...x, name: e.target.value } : x)))} />
                       </div>
                       <div>
                         <label className="form-label">Cost / Person (Rs)</label>
-                        <input type="number" min={0} step="any" className="form-input" disabled={readOnly} value={item.costPerPerson ?? 0} onChange={(e) => recalcFromItems(pricing.items.map((x, k) => (k === idx ? { ...x, costPerPerson: Number(e.target.value) || 0 } : x)))} />
+                        <input type="number" min={0} step="any" className="form-input" disabled={readOnly} value={item.costPerPerson ?? 0} onChange={(e) => recalcFromItems(pricingItems.map((x, k) => (k === idx ? { ...x, costPerPerson: Number(e.target.value) || 0 } : x)))} />
                       </div>
                       <div>
                         <label className="form-label">Note</label>
-                        <input type="text" className="form-input" disabled={readOnly} value={item.note || ''} onChange={(e) => recalcFromItems(pricing.items.map((x, k) => (k === idx ? { ...x, note: e.target.value } : x)))} />
+                        <input type="text" className="form-input" disabled={readOnly} value={item.note || ''} onChange={(e) => recalcFromItems(pricingItems.map((x, k) => (k === idx ? { ...x, note: e.target.value } : x)))} />
                       </div>
                       {!readOnly && (
-                        <button type="button" className="btn btn-danger btn-sm btn-icon" onClick={() => recalcFromItems(pricing.items.filter((_, k) => k !== idx))} title="Remove component" aria-label={`Remove pricing component ${idx + 1}`}>
+                        <button type="button" className="btn btn-danger btn-sm btn-icon" onClick={() => recalcFromItems(pricingItems.filter((_, k) => k !== idx))} title="Remove component" aria-label={`Remove pricing component ${idx + 1}`}>
                           <Trash2 size={13} />
                         </button>
                       )}

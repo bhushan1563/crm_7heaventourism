@@ -240,9 +240,9 @@ export const ConfirmationEditorPage = () => {
   const balance = balanceOf(form.payment);
   const lockedForYou = !cancelled && !canEditRecord('confirmations', record);
   const qd = form.quoteDetails || {};
-  const liveHotels = qd.packageDetails?.hotels || [];
-  const liveInclusions = (qd.packageDetails?.inclusions || []).filter(Boolean);
-  const liveItinerary = qd.itinerary || [];
+  const liveHotels = Array.isArray(qd.packageDetails?.hotels) ? qd.packageDetails.hotels : [];
+  const liveInclusions = (Array.isArray(qd.packageDetails?.inclusions) ? qd.packageDetails.inclusions : []).filter(Boolean);
+  const liveItinerary = Array.isArray(qd.itinerary) ? qd.itinerary : [];
   const livePricing = qd.pricing || record.quote?.pricing || {};
   const tabs = tabsForConfirmation(record);
   const tabErrors = new Set(Object.keys(errors).map(tabOfError));
@@ -527,7 +527,7 @@ export const ConfirmationEditorPage = () => {
       <ItineraryPicker
         isOpen={itineraryPickerOpen}
         onClose={() => setItineraryPickerOpen(false)}
-        hasExisting={liveItinerary.length > 0}
+        currentDayCount={liveItinerary.length}
         onInsert={handleInsertItinerary}
       />
       <CancelBookingDialog confirmation={record} isOpen={dialog === 'cancel'} onClose={() => setDialog(null)} onConfirm={cancelBooking} busy={cancelling} />

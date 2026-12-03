@@ -18,9 +18,11 @@ const cell = (n) => (Number(n) > 0 ? Number(n).toLocaleString('en-IN') : '');
  * remove buttons and the Grand Total are the same in both. `onChange(tables)` receives the new list; `quotation` gives the rooms layout
  * the length of the trip (the nights a row follows while its nights are left empty).
  */
-export const PriceTablesEditor = ({ tables, onChange, quotation }) => {
+export const PriceTablesEditor = ({ tables: rawTables = [], onChange, quotation }) => {
+  const tables = Array.isArray(rawTables) ? rawTables.filter((t) => t && typeof t === 'object') : [];
+  const rowsOf = (table) => (Array.isArray(table?.rows) ? table.rows.filter((r) => r && typeof r === 'object') : []);
   const setTable = (index, patch) => onChange(tables.map((t, i) => (i === index ? { ...t, ...patch } : t)));
-  const setRow = (index, rowIndex, patch) => setTable(index, { rows: tables[index].rows.map((r, k) => (k === rowIndex ? { ...r, ...patch } : r)) });
+  const setRow = (index, rowIndex, patch) => setTable(index, { rows: rowsOf(tables[index]).map((r, k) => (k === rowIndex ? { ...r, ...patch } : r)) });
   const nameOf = (table, i) => String(table.name || '').trim() || `Option ${i + 1}`;
   const layout = tableLayout(tables[0]);
   const defaults = roomDefaults(quotation);
@@ -30,7 +32,7 @@ export const PriceTablesEditor = ({ tables, onChange, quotation }) => {
   const AMOUNT_COLUMNS = type === 'Package' ? ALL_COLUMNS.filter(([key]) => key !== 'visa' && key !== 'tcs') : ALL_COLUMNS;
 
   // A new row of a rooms table is the next of the client's rows that the table does not have yet (Extra bed, Child With bed ...).
-  const nextRoomLabel = (table) => ROOM_ROW_LABELS.find((label) => !table.rows.some((r) => String(r.label || '').trim().toLowerCase() === label.toLowerCase())) || '';
+  const nextRoomLabel = (table) => ROOM_ROW_LABELS.find((label) => !rowsOf(table).some((r) => String(r.label || '').trim().toLowerCase() === label.toLowerCase())) || '';
 
   return (
     <div className={`price-tables is-${layout}`}>
@@ -55,7 +57,7 @@ export const PriceTablesEditor = ({ tables, onChange, quotation }) => {
           <div className="pt-card-head">
             <input type="text" className="form-input pt-name" value={table.name} maxLength={L.name} placeholder={`Option ${i + 1}`} aria-label={`Name of option ${i + 1}`} onChange={(e) => setTable(i, { name: e.target.value })} />
             <span className="pt-card-tools">
-              <button type="button" className="btn btn-outline btn-sm" onClick={() => onChange([...tables.slice(0, i + 1), { ...table, name: `${nameOf(table, i)} (copy)`.slice(0, L.name), rows: table.rows.map((r) => ({ ...r })) }, ...tables.slice(i + 1)])} disabled={tables.length >= L.tables} title="Make another option with the same figures" aria-label={`Copy ${nameOf(table, i)}`}>
+              <button type="button" className="btn btn-outline btn-sm" onClick={() => onChange([...tables.slice(0, i + 1), { ...table, name: `${nameOf(table, i)} (copy)`.slice(0, L.name), rows: rowsOf(table).map((r) => ({ ...r })) }, ...tables.slice(i + 1)])} disabled={tables.length >= L.tables} title="Make another option with the same figures" aria-label={`Copy ${nameOf(table, i)}`}>
                 <Copy size={13} /> <span>Copy</span>
               </button>
               <button type="button" className="btn btn-danger btn-sm btn-icon" onClick={() => onChange(tables.filter((_, k) => k !== i))} disabled={tables.length <= 1} title={tables.length <= 1 ? 'A quotation needs at least one option' : 'Remove this option'} aria-label={`Remove ${nameOf(table, i)}`}>
@@ -86,7 +88,7 @@ export const PriceTablesEditor = ({ tables, onChange, quotation }) => {
                   </tr>
                 </thead>
                 <tbody>
-                  {table.rows.map((row, r) => {
+                  {rowsOf(table).map((row, r) => {
                     const rowName = String(row.label || '').trim() || `row ${r + 1}`;
                     return (
                       <tr key={r}>
@@ -104,7 +106,7 @@ export const PriceTablesEditor = ({ tables, onChange, quotation }) => {
                         </td>
                         <td className="pt-calc pt-final" aria-label={`Total of ${rowName} in ${nameOf(table, i)}`}>{cell(roomRowTotal(row, defaults))}</td>
                         <td className="pt-remove">
-                          <button type="button" className="btn-icon btn-outline" onClick={() => setTable(i, { rows: table.rows.filter((_, k) => k !== r) })} disabled={table.rows.length <= 1} aria-label={`Remove ${rowName} from ${nameOf(table, i)}`} title="Remove this row">
+                          <button type="button" className="btn-icon btn-outline" onClick={() => setTable(i, { rows: rowsOf(table).filter((_, k) => k !== r) })} disabled={rowsOf(table).length <= 1} aria-label={`Remove ${rowName} from ${nameOf(table, i)}`} title="Remove this row">
                             <Trash2 size={13} />
                           </button>
                         </td>
@@ -145,7 +147,7 @@ export const PriceTablesEditor = ({ tables, onChange, quotation }) => {
                   </tr>
                 </thead>
                 <tbody>
-                  {table.rows.map((row, r) => {
+                  {rowsOf(table).map((row, r) => {
                     const rowName = String(row.label || '').trim() || `row ${r + 1}`;
                     return (
                       <tr key={r}>
@@ -163,7 +165,7 @@ export const PriceTablesEditor = ({ tables, onChange, quotation }) => {
                         </td>
                         <td className="pt-calc pt-final" aria-label={`Final Price of ${rowName} in ${nameOf(table, i)}`}>{cell(rowFinal(row))}</td>
                         <td className="pt-remove">
-                          <button type="button" className="btn-icon btn-outline" onClick={() => setTable(i, { rows: table.rows.filter((_, k) => k !== r) })} disabled={table.rows.length <= 1} aria-label={`Remove ${rowName} from ${nameOf(table, i)}`} title="Remove this row">
+                          <button type="button" className="btn-icon btn-outline" onClick={() => setTable(i, { rows: rowsOf(table).filter((_, k) => k !== r) })} disabled={rowsOf(table).length <= 1} aria-label={`Remove ${rowName} from ${nameOf(table, i)}`} title="Remove this row">
                             <Trash2 size={13} />
                           </button>
                         </td>
@@ -181,7 +183,7 @@ export const PriceTablesEditor = ({ tables, onChange, quotation }) => {
               </table>
             )}
           </div>
-          <button type="button" className="btn btn-outline btn-sm pt-add-row" onClick={() => setTable(i, { rows: [...table.rows, tableLayout(table) === 'rooms' ? blankRoomRow(nextRoomLabel(table)) : blankRow()] })} disabled={table.rows.length >= L.rows}>
+          <button type="button" className="btn btn-outline btn-sm pt-add-row" onClick={() => setTable(i, { rows: [...rowsOf(table), tableLayout(table) === 'rooms' ? blankRoomRow(nextRoomLabel(table)) : blankRow()] })} disabled={rowsOf(table).length >= L.rows}>
             <Plus size={13} /> <span>Add a row</span>
           </button>
         </section>

@@ -256,3 +256,66 @@ describe('returnDate', () => {
     );
   });
 });
+
+describe('Land Service, Visa and malformed confirmation snapshots', () => {
+  it('serializes Land Service and Visa quoteDetails cleanly without throwing', () => {
+    const land = formFromConfirmation({
+      quotationType: 'Land Service',
+      quote: {
+        quotationType: 'Land Service',
+        vehicles: [{ vehicleType: 'SUV', seats: 6, quantity: 1, acType: 'AC', rate: 12000 }],
+        landService: { route: 'Delhi - Agra', pickupPoint: 'Airport', dropPoint: 'Hotel', kmPolicy: '250 km' },
+        vehicleInclusions: ['Fuel', 'Toll']
+      }
+    });
+    const landPayload = bookingPayload(land, 'Land Service');
+    expect(landPayload.quoteDetails.vehicles).toEqual([{ vehicleType: 'SUV', seats: 6, quantity: 1, acType: 'AC', rate: 12000, notes: '' }]);
+    expect(landPayload.quoteDetails.landService.route).toBe('Delhi - Agra');
+    expect(landPayload.quoteDetails.vehicleInclusions).toEqual(['Fuel', 'Toll']);
+
+    const visa = formFromConfirmation({
+      quotationType: 'Visa',
+      quote: {
+        quotationType: 'Visa',
+        visa: { country: 'UAE', visaType: 'Tourist', entryType: 'Single entry', applicants: 2 },
+        visaFees: [{ label: 'Visa fee', amount: 6500, per: 'applicant' }],
+        visaDocuments: ['Passport'],
+        visaInclusions: ['Processing']
+      }
+    });
+    const visaPayload = bookingPayload(visa, 'Visa');
+    expect(visaPayload.quoteDetails.visa.country).toBe('UAE');
+    expect(visaPayload.quoteDetails.visa.applicants).toBe(2);
+    expect(visaPayload.quoteDetails.visaFees).toEqual([{ label: 'Visa fee', amount: 6500, per: 'applicant' }]);
+    expect(visaPayload.quoteDetails.visaDocuments).toEqual(['Passport']);
+    expect(visaPayload.quoteDetails.visaInclusions).toEqual(['Processing']);
+  });
+
+  it('normalizes legacy or null/malformed confirmation fields safely for form, payload, quotationOf and bookingView', () => {
+    const messy = {
+      _id: 'c-messy',
+      confirmationNo: '7H-CF-2026-099',
+      travellers: [null, { name: 'Aarav', age: null, passportNo: null, notes: null }],
+      customFields: [null, { label: 'Flight', value: null }],
+      hotelBookings: [null],
+      payment: null,
+      contacts: null,
+      quote: {
+        quotationType: 'Package',
+        packageDetails: { hotels: [null, { hotelName: 'Taj', roomOptions: null, photos: null, rates: null }], inclusions: [null, 'Breakfast', { name: 'Airport pickup' }] },
+        itinerary: [null, { dayNumber: 1, title: null, description: null, photos: null }],
+        priceTables: [null, { name: null, rows: null }, { name: 'Opt', rows: [null] }],
+        exclusions: [null, 'Flights'],
+        importantNotes: 'Legacy note string'
+      }
+    };
+    const f = formFromConfirmation(messy);
+    expect(() => bookingPayload(f, 'Package')).not.toThrow();
+    expect(() => bookingErrors(f, 'Package')).not.toThrow();
+    expect(() => quotationOf(messy, f)).not.toThrow();
+    expect(() => quotationOf(messy)).not.toThrow();
+    expect(() => bookingView(messy, f)).not.toThrow();
+    expect(f.quoteDetails.packageDetails.inclusions).toEqual(['Breakfast', 'Airport pickup']);
+    expect(f.quoteNotes.importantNotes).toEqual(['Legacy note string']);
+  });
+});

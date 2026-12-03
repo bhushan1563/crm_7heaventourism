@@ -43,6 +43,11 @@ const rs = (n) => `Rs ${(Number(n) || 0).toLocaleString('en-IN')}`;
 export const balanceOf = (payment) => round2((Number(payment?.totalAmount) || 0) - (Number(payment?.received) || 0));
 export const isFullyPaid = (payment) => (Number(payment?.totalAmount) || 0) > 0 && (Number(payment?.received) || 0) >= (Number(payment?.totalAmount) || 0);
 
+const asArray = (v) => (Array.isArray(v) ? v : []);
+const asObjectArray = (v) => asArray(v).filter((x) => x && typeof x === 'object' && !Array.isArray(x));
+const safeStr = (v) => (v === null || v === undefined ? '' : typeof v === 'object' ? String(v.text ?? v.name ?? v.label ?? '') : String(v));
+const asStringArray = (v) => (typeof v === 'string' ? (v.trim() ? [v] : []) : asArray(v).filter((x) => x !== null && x !== undefined).map(safeStr));
+
 export const blankTraveller = () => ({ name: '', age: '', passportNo: '', notes: '' });
 export const blankDetail = () => ({ label: '', value: '' });
 export const blankHotelBooking = () => ({ confirmationNo: '', contactNumber: '', checkInTime: '', checkOutTime: '' });
@@ -57,19 +62,21 @@ const contactNumbersOf = (c) => (Array.isArray(c?.numbers) ? c.numbers : []).map
 const contactsPayload = (contacts) => Object.fromEntries(CONTACT_ROLES.map(([key]) => [key, { name: String(contacts?.[key]?.name ?? '').trim(), numbers: contactNumbersOf(contacts?.[key]) }]));
 
 /** The hotels of the copy of the quotation a booking was made from (or unsaved edits in `form`). */
-export const hotelsOfQuote = (quote) => (Array.isArray(quote?.packageDetails?.hotels) ? quote.packageDetails.hotels : []);
+export const hotelsOfQuote = (quote) => asObjectArray(quote?.packageDetails?.hotels);
 
 /**
  * The details of each hotel as the form holds them: what was saved for it, and for a hotel with nothing saved yet what the hotel list
  * already said (its contact number and its usual check-in and check-out time), so there is little to type.
  */
-export const hotelBookingsOf = (confirmation) =>
-  hotelsOfQuote(confirmation?.quote).map((stay, i) => {
-    const saved = confirmation?.hotelBookings?.[i];
+export const hotelBookingsOf = (confirmation) => {
+  const bookings = asArray(confirmation?.hotelBookings);
+  return hotelsOfQuote(confirmation?.quote).map((stay, i) => {
+    const saved = bookings[i] && typeof bookings[i] === 'object' ? bookings[i] : null;
     return saved
-      ? { confirmationNo: saved.confirmationNo || '', contactNumber: saved.contactNumber || '', checkInTime: saved.checkInTime || '', checkOutTime: saved.checkOutTime || '' }
-      : { confirmationNo: '', contactNumber: stay?.contactNumber || '', checkInTime: stay?.checkInTime || '', checkOutTime: stay?.checkOutTime || '' };
+      ? { confirmationNo: safeStr(saved.confirmationNo), contactNumber: safeStr(saved.contactNumber), checkInTime: safeStr(saved.checkInTime), checkOutTime: safeStr(saved.checkOutTime) }
+      : { confirmationNo: '', contactNumber: safeStr(stay?.contactNumber), checkInTime: safeStr(stay?.checkInTime), checkOutTime: safeStr(stay?.checkOutTime) };
   });
+};
 
 /** A duration as people read it: a bare number ("7") is the nights, like the pricing tables take it; text such as "4 Nights / 5 Days" is kept. */
 export const durationText = (duration) => {
@@ -101,148 +108,175 @@ export const returnDate = (travelDate, duration) => {
 export const toDateInput = (value) => (value ? String(value).slice(0, 10) : '');
 
 const quoteDetailsFrom = (quote) => {
-  const q = quote || {};
-  const pd = q.packageDetails || {};
-  const pr = q.pricing || {};
-  const ls = q.landService || {};
-  const v = q.visa || {};
+  const q = quote && typeof quote === 'object' ? quote : {};
+  const pd = q.packageDetails && typeof q.packageDetails === 'object' ? q.packageDetails : {};
+  const pr = q.pricing && typeof q.pricing === 'object' ? q.pricing : {};
+  const ls = q.landService && typeof q.landService === 'object' ? q.landService : {};
+  const v = q.visa && typeof q.visa === 'object' ? q.visa : {};
   return {
-    itinerary: (Array.isArray(q.itinerary) ? q.itinerary : []).map((d) => ({
-      dayNumber: d?.dayNumber || '',
-      title: d?.title || '',
-      description: d?.description || '',
-      stay: d?.stay || '',
-      meals: d?.meals || '',
-      photos: Array.isArray(d?.photos) ? d.photos.map((p) => ({ ...p })) : []
+    itinerary: asObjectArray(q.itinerary).map((d) => ({
+      dayNumber: safeStr(d.dayNumber),
+      title: safeStr(d.title),
+      description: safeStr(d.description),
+      stay: safeStr(d.stay),
+      meals: safeStr(d.meals),
+      photos: asObjectArray(d.photos).map((p) => ({ ...p }))
     })),
     packageDetails: {
-      hotels: (Array.isArray(pd.hotels) ? pd.hotels : []).map((h) => ({ ...h })),
-      roomInfo: pd.roomInfo || '',
-      inclusions: (Array.isArray(pd.inclusions) ? pd.inclusions : []).map(String)
+      hotels: asObjectArray(pd.hotels).map((h) => ({
+        ...h,
+        hotelName: safeStr(h.hotelName),
+        city: safeStr(h.city),
+        starRating: safeStr(h.starRating),
+        roomCategory: safeStr(h.roomCategory),
+        mealPlan: safeStr(h.mealPlan),
+        nights: safeStr(h.nights),
+        noOfRooms: safeStr(h.noOfRooms),
+        address: safeStr(h.address),
+        contactNumber: safeStr(h.contactNumber),
+        contactPerson: safeStr(h.contactPerson),
+        email: safeStr(h.email),
+        notes: safeStr(h.notes),
+        roomOptions: asStringArray(h.roomOptions),
+        amenities: asStringArray(h.amenities),
+        photos: asObjectArray(h.photos).map((p) => ({ ...p })),
+        rates: asObjectArray(h.rates).map((r) => ({ ...r }))
+      })),
+      roomInfo: safeStr(pd.roomInfo),
+      inclusions: asStringArray(pd.inclusions)
     },
-    flightDetails: (Array.isArray(q.flightDetails) ? q.flightDetails : []).map((f) => ({ ...f })),
-    flightImages: (Array.isArray(q.flightImages) ? q.flightImages : []).map((p) => ({ ...p })),
+    flightDetails: asObjectArray(q.flightDetails).map((f) => ({ ...f })),
+    flightImages: asObjectArray(q.flightImages).map((p) => ({ ...p })),
     asPerFlightTicket: Boolean(q.asPerFlightTicket),
-    flightTicketNote: q.flightTicketNote || '',
-    flightTicketUrl: q.flightTicketUrl || '',
-    priceTables: (Array.isArray(q.priceTables) ? q.priceTables : []).map((t) => ({ ...t, rows: (t.rows || []).map((r) => ({ ...r })) })),
+    flightTicketNote: safeStr(q.flightTicketNote),
+    flightTicketUrl: safeStr(q.flightTicketUrl),
+    priceTables: asObjectArray(q.priceTables).map((t) => ({
+      ...t,
+      name: safeStr(t.name),
+      rows: asObjectArray(t.rows).map((r) => ({ ...r }))
+    })),
     pricing: {
       packageCostPerPerson: pr.packageCostPerPerson ?? 0,
-      packageCostNote: pr.packageCostNote || 'Per person',
+      packageCostNote: safeStr(pr.packageCostNote) || 'Per person',
       airfareCostPerPerson: pr.airfareCostPerPerson ?? 0,
-      airfareCostNote: pr.airfareCostNote || 'Per person',
+      airfareCostNote: safeStr(pr.airfareCostNote) || 'Per person',
       otherCostPerPerson: pr.otherCostPerPerson ?? 0,
-      otherCostNote: pr.otherCostNote || 'Per person',
+      otherCostNote: safeStr(pr.otherCostNote) || 'Per person',
       totalCostPerPerson: pr.totalCostPerPerson ?? 0,
-      totalCostNote: pr.totalCostNote || '',
+      totalCostNote: safeStr(pr.totalCostNote),
       grandTotal: pr.grandTotal ?? 0,
-      notes: pr.notes || '',
-      items: (Array.isArray(pr.items) ? pr.items : []).map((item) => ({ ...item }))
+      notes: safeStr(pr.notes),
+      items: asObjectArray(pr.items).map((item) => ({ ...item }))
     },
-    vehicles: (Array.isArray(q.vehicles) ? q.vehicles : []).map((veh) => ({ ...veh })),
+    vehicles: asObjectArray(q.vehicles).map((veh) => ({ ...veh })),
     landService: {
-      route: ls.route || '',
-      pickupPoint: ls.pickupPoint || '',
-      dropPoint: ls.dropPoint || '',
-      kmPolicy: ls.kmPolicy || '',
-      priceNote: ls.priceNote || ''
+      route: safeStr(ls.route),
+      pickupPoint: safeStr(ls.pickupPoint),
+      dropPoint: safeStr(ls.dropPoint),
+      kmPolicy: safeStr(ls.kmPolicy),
+      priceNote: safeStr(ls.priceNote)
     },
-    vehicleInclusions: (Array.isArray(q.vehicleInclusions) ? q.vehicleInclusions : []).map(String),
+    vehicleInclusions: asStringArray(q.vehicleInclusions),
     visa: {
-      country: v.country || '',
-      visaType: v.visaType || '',
-      entryType: v.entryType || '',
-      mode: v.mode || '',
-      validity: v.validity || '',
-      stay: v.stay || '',
-      processingTime: v.processingTime || '',
+      country: safeStr(v.country),
+      visaType: safeStr(v.visaType),
+      entryType: safeStr(v.entryType),
+      mode: safeStr(v.mode),
+      validity: safeStr(v.validity),
+      stay: safeStr(v.stay),
+      processingTime: safeStr(v.processingTime),
       applicants: v.applicants ?? 1,
-      priceNote: v.priceNote || ''
+      priceNote: safeStr(v.priceNote)
     },
-    visaFees: (Array.isArray(q.visaFees) ? q.visaFees : []).map((fee) => ({ ...fee })),
-    visaDocuments: (Array.isArray(q.visaDocuments) ? q.visaDocuments : []).map(String),
-    visaInclusions: (Array.isArray(q.visaInclusions) ? q.visaInclusions : []).map(String),
-    endOfTourNote: q.endOfTourNote ?? '***End of the Tour***',
-    coverPhoto: q.coverPhoto ? { ...q.coverPhoto } : null
+    visaFees: asObjectArray(q.visaFees).map((fee) => ({ ...fee })),
+    visaDocuments: asStringArray(q.visaDocuments),
+    visaInclusions: asStringArray(q.visaInclusions),
+    endOfTourNote: q.endOfTourNote !== undefined && q.endOfTourNote !== null ? safeStr(q.endOfTourNote) : '***End of the Tour***',
+    coverPhoto: q.coverPhoto && typeof q.coverPhoto === 'object' ? { ...q.coverPhoto } : null
   };
 };
 
 /** The editable booking information of a confirmation, as the form holds it (text for every input). */
-export const formFromConfirmation = (c) => ({
-  clientName: c?.clientName || c?.quote?.clientName || '',
-  clientEmail: c?.clientEmail || '',
-  clientPhone: c?.clientPhone || '',
-  destination: c?.destination || c?.quote?.destination || '',
-  duration: c?.duration || c?.quote?.duration || '',
-  paxDetails: c?.paxDetails || c?.quote?.paxDetails || '',
-  optionName: c?.optionName || '',
-  travelDate: toDateInput(c?.travelDate),
-  travellers: (c?.travellers || []).map((t) => ({ name: t.name || '', age: t.age ?? '', passportNo: t.passportNo || '', notes: t.notes || '' })),
-  payment: { totalAmount: c?.payment?.totalAmount ?? 0, received: c?.payment?.received ?? 0, balanceDueDate: toDateInput(c?.payment?.balanceDueDate), supplier: c?.payment?.supplier || '', note: c?.payment?.note || '' },
-  contacts: contactsForm(c?.contacts),
-  showPricing: Boolean(c?.showPricing), // off unless the booking says so: the voucher usually carries no prices
-  hotelBookings: hotelBookingsOf(c),
-  notes: c?.notes || '',
-  additionalServices: c?.additionalServices || '',
-  importantNotes: c?.importantNotes || '',
-  customFields: (c?.customFields || []).map((f) => ({ label: f.label || '', value: f.value || '' })),
-  quoteNotes: {
-    exclusions: (c?.quote?.exclusions || []).map(String),
-    paymentPolicy: (c?.quote?.paymentPolicy || []).map(String),
-    cancellationPolicy: (c?.quote?.cancellationPolicy || []).map(String),
-    vehicleNotes: (c?.quote?.vehicleNotes || []).map(String),
-    importantNotes: (c?.quote?.importantNotes || []).map(String)
-  },
-  quoteDetails: quoteDetailsFrom(c?.quote)
-});
+export const formFromConfirmation = (c) => {
+  const pay = c?.payment && typeof c.payment === 'object' ? c.payment : {};
+  const q = c?.quote && typeof c.quote === 'object' ? c.quote : {};
+  return {
+    clientName: safeStr(c?.clientName) || safeStr(q.clientName),
+    clientEmail: safeStr(c?.clientEmail),
+    clientPhone: safeStr(c?.clientPhone),
+    destination: safeStr(c?.destination) || safeStr(q.destination),
+    duration: safeStr(c?.duration) || safeStr(q.duration),
+    paxDetails: safeStr(c?.paxDetails) || safeStr(q.paxDetails),
+    optionName: safeStr(c?.optionName),
+    travelDate: toDateInput(c?.travelDate),
+    travellers: asObjectArray(c?.travellers).map((t) => ({ name: safeStr(t.name), age: t.age ?? '', passportNo: safeStr(t.passportNo), notes: safeStr(t.notes) })),
+    payment: { totalAmount: pay.totalAmount ?? 0, received: pay.received ?? 0, balanceDueDate: toDateInput(pay.balanceDueDate), supplier: safeStr(pay.supplier), note: safeStr(pay.note) },
+    contacts: contactsForm(c?.contacts),
+    showPricing: Boolean(c?.showPricing), // off unless the booking says so: the voucher usually carries no prices
+    hotelBookings: hotelBookingsOf(c),
+    notes: safeStr(c?.notes),
+    additionalServices: safeStr(c?.additionalServices),
+    importantNotes: safeStr(c?.importantNotes),
+    customFields: asObjectArray(c?.customFields).map((f) => ({ label: safeStr(f.label), value: safeStr(f.value) })),
+    quoteNotes: {
+      exclusions: asStringArray(q.exclusions),
+      paymentPolicy: asStringArray(q.paymentPolicy),
+      cancellationPolicy: asStringArray(q.cancellationPolicy),
+      vehicleNotes: asStringArray(q.vehicleNotes),
+      importantNotes: asStringArray(q.importantNotes)
+    },
+    quoteDetails: quoteDetailsFrom(q)
+  };
+};
 
 const serializeQuoteDetails = (qd, quotationType) => {
   if (!qd) return undefined;
+  const cleanLines = (list) => asArray(list).map((x) => safeStr(x).trim()).filter(Boolean);
   const out = {
-    itinerary: (qd.itinerary || []).map((d, idx) => ({
+    itinerary: asObjectArray(qd.itinerary).map((d, idx) => ({
       dayNumber: d.dayNumber || `Day ${String(idx + 1).padStart(2, '0')}`,
-      title: String(d.title || '').trim(),
+      title: safeStr(d.title).trim(),
       description: d.description || '',
-      stay: String(d.stay || '').trim(),
-      meals: String(d.meals || '').trim(),
-      photos: (d.photos || []).map((p) => ({ token: p.token, caption: p.caption || '' }))
+      stay: safeStr(d.stay).trim(),
+      meals: safeStr(d.meals).trim(),
+      photos: asObjectArray(d.photos).map((p) => ({ token: p.token, caption: p.caption || '' }))
     })),
     packageDetails: {
-      hotels: (qd.packageDetails?.hotels || []).map((h) => ({
+      hotels: asObjectArray(qd.packageDetails?.hotels).map((h) => ({
         ...h,
-        photos: (h.photos || []).map((p) => ({ token: p.token, caption: p.caption || '' }))
+        photos: asObjectArray(h.photos).map((p) => ({ token: p.token, caption: p.caption || '' }))
       })),
       roomInfo: qd.packageDetails?.roomInfo || '',
-      inclusions: (qd.packageDetails?.inclusions || []).map((x) => String(x || '').trim()).filter(Boolean)
+      inclusions: cleanLines(qd.packageDetails?.inclusions)
     },
-    flightDetails: (qd.flightDetails || []).map((f) => ({
+    flightDetails: asObjectArray(qd.flightDetails).map((f) => ({
       ...f,
       depDate: toDateInput(f.depDate || f.departureDate) || '',
       departureDate: toDateInput(f.departureDate || f.depDate) || '',
       arrDate: toDateInput(f.arrDate) || ''
     })),
-    flightImages: (qd.flightImages || []).map((p) => ({ token: p.token, caption: p.caption || '' })),
+    flightImages: asObjectArray(qd.flightImages).map((p) => ({ token: p.token, caption: p.caption || '' })),
     asPerFlightTicket: Boolean(qd.asPerFlightTicket),
     flightTicketNote: qd.flightTicketNote || '',
-    flightTicketUrl: String(qd.flightTicketUrl || '').trim(),
-    priceTables: priceTablesPayload(qd.priceTables || []),
+    flightTicketUrl: safeStr(qd.flightTicketUrl).trim(),
+    priceTables: priceTablesPayload(asObjectArray(qd.priceTables)),
     pricing: {
       packageCostPerPerson: Number(qd.pricing?.packageCostPerPerson) || 0,
-      packageCostNote: String(qd.pricing?.packageCostNote || ''),
+      packageCostNote: safeStr(qd.pricing?.packageCostNote),
       airfareCostPerPerson: Number(qd.pricing?.airfareCostPerPerson) || 0,
-      airfareCostNote: String(qd.pricing?.airfareCostNote || ''),
+      airfareCostNote: safeStr(qd.pricing?.airfareCostNote),
       otherCostPerPerson: Number(qd.pricing?.otherCostPerPerson) || 0,
-      otherCostNote: String(qd.pricing?.otherCostNote || ''),
+      otherCostNote: safeStr(qd.pricing?.otherCostNote),
       totalCostPerPerson: Number(qd.pricing?.totalCostPerPerson) || 0,
-      totalCostNote: String(qd.pricing?.totalCostNote || ''),
+      totalCostNote: safeStr(qd.pricing?.totalCostNote),
       grandTotal: Number(qd.pricing?.grandTotal) || 0,
       notes: qd.pricing?.notes || '',
-      items: (qd.pricing?.items || []).map((item) => ({
-        id: String(item.id || ''),
-        name: String(item.name || '').trim(),
+      items: asObjectArray(qd.pricing?.items).map((item) => ({
+        id: safeStr(item.id),
+        name: safeStr(item.name).trim(),
         costPerPerson: Number(item.costPerPerson) || 0,
         totalCost: Number(item.totalCost) || 0,
-        note: String(item.note || ''),
+        note: safeStr(item.note),
         isIncluded: item.isIncluded !== false,
         type: item.type === 'fixed' ? 'fixed' : 'per_person'
       }))
@@ -250,35 +284,50 @@ const serializeQuoteDetails = (qd, quotationType) => {
     endOfTourNote: qd.endOfTourNote ?? '***End of the Tour***',
     coverPhoto: qd.coverPhoto?.token ? { token: qd.coverPhoto.token, caption: qd.coverPhoto.caption || '' } : null
   };
-  if (quotationType === 'Land Service' || (qd.vehicles || []).length > 0) {
-    Object.assign(out, vehiclesPayload({ vehicles: qd.vehicles, landService: qd.landService, vehicleInclusions: qd.vehicleInclusions }));
+  const vehicles = asObjectArray(qd.vehicles);
+  if (quotationType === 'Land Service' || vehicles.length > 0) {
+    const ls = qd.landService && typeof qd.landService === 'object' ? qd.landService : {};
+    out.vehicles = vehiclesPayload(vehicles);
+    out.landService = {
+      route: safeStr(ls.route).trim(),
+      pickupPoint: safeStr(ls.pickupPoint).trim(),
+      dropPoint: safeStr(ls.dropPoint).trim(),
+      kmPolicy: safeStr(ls.kmPolicy).trim(),
+      priceNote: safeStr(ls.priceNote)
+    };
+    out.vehicleInclusions = cleanLines(qd.vehicleInclusions);
   }
-  if (quotationType === 'Visa' || (qd.visaFees || []).length > 0 || (qd.visaDocuments || []).length > 0) {
-    Object.assign(out, visaPayload({ visa: qd.visa, visaDocuments: qd.visaDocuments }), feesPayload({ visaFees: qd.visaFees, visaInclusions: qd.visaInclusions }));
+  const visaFees = asObjectArray(qd.visaFees);
+  if (quotationType === 'Visa' || visaFees.length > 0 || asArray(qd.visaDocuments).length > 0) {
+    out.visa = visaPayload(qd.visa || {});
+    out.visaFees = feesPayload(visaFees);
+    out.visaDocuments = cleanLines(qd.visaDocuments);
+    out.visaInclusions = cleanLines(qd.visaInclusions);
   }
   return out;
 };
 
 /** The form as the server wants it. */
 export const bookingPayload = (form, quotationType) => {
+  const pay = form?.payment && typeof form.payment === 'object' ? form.payment : {};
   const payload = {
-    ...(form.clientName !== undefined ? { clientName: String(form.clientName || '').trim() } : {}),
-    ...(form.clientEmail !== undefined ? { clientEmail: String(form.clientEmail || '').trim() } : {}),
-    ...(form.clientPhone !== undefined ? { clientPhone: String(form.clientPhone || '').trim() } : {}),
-    ...(form.destination !== undefined ? { destination: String(form.destination || '').trim() } : {}),
-    ...(form.duration !== undefined ? { duration: String(form.duration || '').trim() } : {}),
-    ...(form.paxDetails !== undefined ? { paxDetails: String(form.paxDetails || '').trim() } : {}),
-    ...(form.optionName !== undefined ? { optionName: String(form.optionName || '').trim() } : {}),
+    ...(form.clientName !== undefined ? { clientName: safeStr(form.clientName).trim() } : {}),
+    ...(form.clientEmail !== undefined ? { clientEmail: safeStr(form.clientEmail).trim() } : {}),
+    ...(form.clientPhone !== undefined ? { clientPhone: safeStr(form.clientPhone).trim() } : {}),
+    ...(form.destination !== undefined ? { destination: safeStr(form.destination).trim() } : {}),
+    ...(form.duration !== undefined ? { duration: safeStr(form.duration).trim() } : {}),
+    ...(form.paxDetails !== undefined ? { paxDetails: safeStr(form.paxDetails).trim() } : {}),
+    ...(form.optionName !== undefined ? { optionName: safeStr(form.optionName).trim() } : {}),
     travelDate: form.travelDate || '',
-    travellers: form.travellers.map((t) => ({ name: t.name.trim(), age: t.age === '' || t.age === null ? null : Number(t.age), passportNo: t.passportNo.trim(), notes: t.notes.trim() })),
-    payment: { totalAmount: Number(form.payment.totalAmount) || 0, received: Number(form.payment.received) || 0, balanceDueDate: form.payment.balanceDueDate || '', supplier: (form.payment.supplier || '').trim(), note: form.payment.note.trim() },
+    travellers: asObjectArray(form.travellers).map((t) => ({ name: safeStr(t.name).trim(), age: t.age === '' || t.age === null ? null : Number(t.age), passportNo: safeStr(t.passportNo).trim(), notes: safeStr(t.notes).trim() })),
+    payment: { totalAmount: Number(pay.totalAmount) || 0, received: Number(pay.received) || 0, balanceDueDate: pay.balanceDueDate || '', supplier: safeStr(pay.supplier).trim(), note: safeStr(pay.note).trim() },
     contacts: contactsPayload(form.contacts),
     showPricing: Boolean(form.showPricing),
-    hotelBookings: (form.hotelBookings || []).map((h) => ({ confirmationNo: h.confirmationNo.trim(), contactNumber: h.contactNumber.trim(), checkInTime: h.checkInTime, checkOutTime: h.checkOutTime })),
-    notes: form.notes,
+    hotelBookings: asObjectArray(form.hotelBookings).map((h) => ({ confirmationNo: safeStr(h.confirmationNo).trim(), contactNumber: safeStr(h.contactNumber).trim(), checkInTime: h.checkInTime || '', checkOutTime: h.checkOutTime || '' })),
+    notes: form.notes || '',
     additionalServices: form.additionalServices || '',
     importantNotes: form.importantNotes || '',
-    customFields: form.customFields.map((f) => ({ label: f.label.trim(), value: f.value.trim() })),
+    customFields: asObjectArray(form.customFields).map((f) => ({ label: safeStr(f.label).trim(), value: safeStr(f.value).trim() })),
     quoteNotes: form.quoteNotes || {}
   };
   if (form.quoteDetails !== undefined) {
@@ -323,26 +372,30 @@ export const bookingErrors = (form, quotationType) => {
 
   if (form.travelDate && !isRealDate(form.travelDate)) add('travelDate', 'Please enter the travel date as a real date.');
 
-  if (form.travellers.length > L.travellers) add('travellers', `A booking can list at most ${L.travellers} travellers.`);
-  form.travellers.forEach((t, i) => {
+  const travellers = asObjectArray(form?.travellers);
+  if (travellers.length > L.travellers) add('travellers', `A booking can list at most ${L.travellers} travellers.`);
+  travellers.forEach((t, i) => {
     const n = i + 1;
-    if (!t.name.trim()) add(`traveller-${i}-name`, `Please enter the name of traveller ${n}, or remove that line.`);
-    else if (t.name.trim().length > L.name) add(`traveller-${i}-name`, `The name of traveller ${n} is too long (the limit is ${L.name} characters).`);
-    if (t.age !== '' && t.age !== null) {
+    const name = safeStr(t.name).trim();
+    const passportNo = safeStr(t.passportNo).trim();
+    if (!name) add(`traveller-${i}-name`, `Please enter the name of traveller ${n}, or remove that line.`);
+    else if (name.length > L.name) add(`traveller-${i}-name`, `The name of traveller ${n} is too long (the limit is ${L.name} characters).`);
+    if (t.age !== '' && t.age !== null && t.age !== undefined) {
       const age = Number(t.age);
       if (!Number.isInteger(age) || age < 0 || age > L.maxAge) add(`traveller-${i}-age`, `The age of traveller ${n} must be a whole number from 0 to ${L.maxAge}.`);
     }
-    if (t.passportNo.trim().length > L.passport) add(`traveller-${i}-passport`, `The passport number of traveller ${n} is too long (the limit is ${L.passport} characters).`);
+    if (passportNo.length > L.passport) add(`traveller-${i}-passport`, `The passport number of traveller ${n} is too long (the limit is ${L.passport} characters).`);
   });
 
-  const total = Number(form.payment.totalAmount);
-  const received = Number(form.payment.received);
+  const pay = form?.payment && typeof form.payment === 'object' ? form.payment : {};
+  const total = Number(pay.totalAmount);
+  const received = Number(pay.received);
   if (!Number.isFinite(total) || total < 0 || total > L.maxAmount) add('payment-total', `The total amount must be an amount from 0 to ${rs(L.maxAmount)}.`);
   if (!Number.isFinite(received) || received < 0 || received > L.maxAmount) add('payment-received', `The amount received must be an amount from 0 to ${rs(L.maxAmount)}.`);
   if (!errors['payment-total'] && !errors['payment-received'] && round2(received) > round2(total)) {
     add('payment-received', `The amount received (${rs(received)}) cannot be more than the total amount (${rs(total)}).`);
   }
-  if (form.payment.balanceDueDate && !isRealDate(form.payment.balanceDueDate)) add('payment-date', 'Please enter the balance due date as a real date.');
+  if (pay.balanceDueDate && !isRealDate(pay.balanceDueDate)) add('payment-date', 'Please enter the balance due date as a real date.');
 
   for (const [key, label] of CONTACT_ROLES) {
     const person = form.contacts?.[key];
@@ -357,20 +410,23 @@ export const bookingErrors = (form, quotationType) => {
     });
   }
 
-  (form.hotelBookings || []).forEach((h, i) => {
+  asObjectArray(form.hotelBookings).forEach((h, i) => {
     const n = i + 1;
-    if (h.confirmationNo.trim().length > L.hotelNo) add(`hotel-${i}-no`, `The confirmation number of hotel ${n} is too long (the limit is ${L.hotelNo} characters).`);
-    if (h.contactNumber.trim() && !HOTEL_PHONE.test(h.contactNumber.trim())) add(`hotel-${i}-phone`, `The contact number of hotel ${n} can only have digits, spaces and + - ( ) . characters (5 to ${L.hotelPhone} of them).`);
+    const confirmationNo = safeStr(h.confirmationNo).trim();
+    const contactNumber = safeStr(h.contactNumber).trim();
+    if (confirmationNo.length > L.hotelNo) add(`hotel-${i}-no`, `The confirmation number of hotel ${n} is too long (the limit is ${L.hotelNo} characters).`);
+    if (contactNumber && !HOTEL_PHONE.test(contactNumber)) add(`hotel-${i}-phone`, `The contact number of hotel ${n} can only have digits, spaces and + - ( ) . characters (5 to ${L.hotelPhone} of them).`);
     if (h.checkInTime && !TIME.test(h.checkInTime)) add(`hotel-${i}-in`, `The check-in time of hotel ${n} must be a time like 14:00.`);
     if (h.checkOutTime && !TIME.test(h.checkOutTime)) add(`hotel-${i}-out`, `The check-out time of hotel ${n} must be a time like 11:00.`);
   });
 
   const seen = new Map();
-  form.customFields.forEach((f, i) => {
-    const label = f.label.trim();
+  asObjectArray(form.customFields).forEach((f, i) => {
+    const label = safeStr(f.label).trim();
+    const value = safeStr(f.value).trim();
     if (!label) return add(`detail-${i}-label`, `Please enter a label for additional detail ${i + 1}, or remove that line.`);
     if (label.length > L.label) add(`detail-${i}-label`, `The label of additional detail ${i + 1} is too long (the limit is ${L.label} characters).`);
-    if (f.value.trim().length > L.value) add(`detail-${i}-value`, `The value of additional detail ${i + 1} is too long (the limit is ${L.value} characters).`);
+    if (value.length > L.value) add(`detail-${i}-value`, `The value of additional detail ${i + 1} is too long (the limit is ${L.value} characters).`);
     const key = label.toLowerCase();
     if (seen.has(key)) add(`detail-${i}-label`, `The label "${label}" is already used by additional detail ${seen.get(key) + 1}. Please use each label once.`);
     else seen.set(key, i);
@@ -397,7 +453,7 @@ export const bookingErrors = (form, quotationType) => {
 
 /** The first field with an error, in the order the page shows them (for moving focus there). */
 export const firstErrorKey = (errors, form) => {
-  const order = ['clientName', 'clientPhone', 'clientEmail', 'destination', 'travelDate', ...form.travellers.flatMap((_, i) => [`traveller-${i}-name`, `traveller-${i}-age`, `traveller-${i}-passport`]), ...(form.hotelBookings || []).flatMap((_, i) => [`hotel-${i}-no`, `hotel-${i}-phone`, `hotel-${i}-in`, `hotel-${i}-out`]), ...CONTACT_ROLES.flatMap(([key]) => [`contact-${key}-name`, ...(form.contacts?.[key]?.numbers || []).map((_, i) => `contact-${key}-number-${i}`), `contact-${key}-numbers`]), 'payment-total', 'payment-received', 'payment-date', ...form.customFields.flatMap((_, i) => [`detail-${i}-label`, `detail-${i}-value`]), 'quote-priceTables', 'quote-landService', 'quote-visa'];
+  const order = ['clientName', 'clientPhone', 'clientEmail', 'destination', 'travelDate', ...asObjectArray(form?.travellers).flatMap((_, i) => [`traveller-${i}-name`, `traveller-${i}-age`, `traveller-${i}-passport`]), ...asObjectArray(form?.hotelBookings).flatMap((_, i) => [`hotel-${i}-no`, `hotel-${i}-phone`, `hotel-${i}-in`, `hotel-${i}-out`]), ...CONTACT_ROLES.flatMap(([key]) => [`contact-${key}-name`, ...asArray(form?.contacts?.[key]?.numbers).map((_, i) => `contact-${key}-number-${i}`), `contact-${key}-numbers`]), 'payment-total', 'payment-received', 'payment-date', ...asObjectArray(form?.customFields).flatMap((_, i) => [`detail-${i}-label`, `detail-${i}-value`]), 'quote-priceTables', 'quote-landService', 'quote-visa'];
   return order.find((key) => errors[key]) || Object.keys(errors)[0] || null;
 };
 
@@ -406,7 +462,7 @@ export const firstErrorKey = (errors, form) => {
  * `form` (trip info, hotels & booking numbers, inclusions, itinerary, flights, pricing, terms) so Preview, PDF and Word always match.
  */
 export const quotationOf = (confirmation, form) => {
-  const baseQuote = confirmation?.quote || {};
+  const baseQuote = confirmation?.quote && typeof confirmation.quote === 'object' ? confirmation.quote : {};
   const qd = form?.quoteDetails;
   const qn = form?.quoteNotes;
   const quote = {
@@ -444,21 +500,31 @@ export const quotationOf = (confirmation, form) => {
   };
 
   const baseHotels = qd?.packageDetails?.hotels ?? hotelsOfQuote(baseQuote);
-  const bookings = form?.hotelBookings || hotelBookingsOf(confirmation);
-  const hotels = (Array.isArray(baseHotels) ? baseHotels : []).map((stay, i) => {
-    const b = bookings[i];
+  const bookings = asArray(form?.hotelBookings || hotelBookingsOf(confirmation));
+  const hotels = asObjectArray(baseHotels).map((stay, i) => {
+    const b = bookings[i] && typeof bookings[i] === 'object' ? bookings[i] : null;
     return b ? { ...stay, bookingNo: b.confirmationNo, contactNumber: b.contactNumber, checkInTime: b.checkInTime, checkOutTime: b.checkOutTime } : stay;
   });
   // The travel date is the booking's own (it is edited on the confirmation page), not the one the quotation had when it was sold.
   const travelDate = form ? form.travelDate || '' : confirmation?.travelDate ?? quote.travelDate;
+  const basePd = baseQuote.packageDetails && typeof baseQuote.packageDetails === 'object' ? baseQuote.packageDetails : {};
   return {
     ...quote,
+    itinerary: asObjectArray(quote.itinerary),
+    flightDetails: asObjectArray(quote.flightDetails),
+    flightImages: asObjectArray(quote.flightImages),
+    priceTables: asObjectArray(quote.priceTables).map((t) => ({ ...t, rows: asObjectArray(t.rows) })),
+    exclusions: asStringArray(quote.exclusions),
+    paymentPolicy: asStringArray(quote.paymentPolicy),
+    cancellationPolicy: asStringArray(quote.cancellationPolicy),
+    vehicleNotes: asStringArray(quote.vehicleNotes),
+    importantNotes: asStringArray(quote.importantNotes),
     ...(quote.duration ? { duration: durationText(quote.duration) } : {}),
     travelDate,
     quotationNo: confirmation?.confirmationNo || quote.quotationNo || '',
     packageDetails: {
-      ...(baseQuote.packageDetails || {}),
-      ...(qd?.packageDetails ? { roomInfo: qd.packageDetails.roomInfo, inclusions: qd.packageDetails.inclusions } : {}),
+      ...basePd,
+      ...(qd?.packageDetails ? { roomInfo: qd.packageDetails.roomInfo, inclusions: qd.packageDetails.inclusions } : { inclusions: asStringArray(basePd.inclusions) }),
       hotels
     },
     confirmationInfo: {
@@ -477,7 +543,8 @@ export const quotationOf = (confirmation, form) => {
 /** What the printed booking page shows: the saved confirmation with any unsaved edits on top, empty lines left out. */
 export const bookingView = (confirmation, form) => {
   const f = form || formFromConfirmation(confirmation);
-  const payment = { totalAmount: Number(f.payment.totalAmount) || 0, received: Number(f.payment.received) || 0, balanceDueDate: f.payment.balanceDueDate || '', note: f.payment.note || '' };
+  const pay = f?.payment && typeof f.payment === 'object' ? f.payment : {};
+  const payment = { totalAmount: Number(pay.totalAmount) || 0, received: Number(pay.received) || 0, balanceDueDate: pay.balanceDueDate || '', note: safeStr(pay.note) };
   return {
     clientName: f.clientName ?? confirmation?.clientName ?? '',
     destination: f.destination ?? confirmation?.destination ?? '',
@@ -485,14 +552,14 @@ export const bookingView = (confirmation, form) => {
     paxDetails: f.paxDetails ?? confirmation?.paxDetails ?? '',
     optionName: f.optionName ?? confirmation?.optionName ?? '',
     travelDate: f.travelDate || '',
-    travellers: f.travellers.filter((t) => t.name.trim()).map((t) => ({ name: t.name.trim(), age: t.age === '' || t.age === null ? null : Number(t.age), passportNo: t.passportNo.trim(), notes: t.notes.trim() })),
+    travellers: asObjectArray(f.travellers).filter((t) => safeStr(t.name).trim()).map((t) => ({ name: safeStr(t.name).trim(), age: t.age === '' || t.age === null ? null : Number(t.age), passportNo: safeStr(t.passportNo).trim(), notes: safeStr(t.notes).trim() })),
     payment: { ...payment, balance: balanceOf(payment) },
     showPricing: Boolean(f.showPricing),
-    additionalServices: f.additionalServices || '',
-    importantNotes: f.importantNotes || '',
-    contacts: CONTACT_ROLES.map(([key, label]) => ({ key, label, name: String(f.contacts?.[key]?.name ?? '').trim(), numbers: contactNumbersOf(f.contacts?.[key]) })).filter((c) => c.name || c.numbers.length),
-    notes: f.notes || '',
-    customFields: f.customFields.filter((d) => d.label.trim()).map((d) => ({ label: d.label.trim(), value: d.value.trim() }))
+    additionalServices: safeStr(f.additionalServices),
+    importantNotes: safeStr(f.importantNotes),
+    contacts: CONTACT_ROLES.map(([key, label]) => ({ key, label, name: safeStr(f.contacts?.[key]?.name).trim(), numbers: contactNumbersOf(f.contacts?.[key]) })).filter((c) => c.name || c.numbers.length),
+    notes: safeStr(f.notes),
+    customFields: asObjectArray(f.customFields).filter((d) => safeStr(d.label).trim()).map((d) => ({ label: safeStr(d.label).trim(), value: safeStr(d.value).trim() }))
   };
 };
 

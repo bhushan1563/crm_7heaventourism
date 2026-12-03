@@ -68,7 +68,7 @@ export const landServiceProblem = (quotation) => {
 
 /** The vehicles as the server wants them (numbers as numbers, blanks as defaults). */
 export const vehiclesPayload = (vehicles) =>
-  (vehicles || []).map((v) => ({
+  (Array.isArray(vehicles) ? vehicles : []).filter((v) => v && typeof v === 'object').map((v) => ({
     vehicleType: String(v.vehicleType || '').trim(),
     seats: v.seats === '' || v.seats === undefined ? 0 : Number(v.seats),
     quantity: Number(v.quantity) || 1,

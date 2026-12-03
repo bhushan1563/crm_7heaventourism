@@ -27,8 +27,8 @@ export const ConfirmationHotelsEditor = ({
 
   const qd = form.quoteDetails || {};
   const pd = qd.packageDetails || {};
-  const hotels = pd.hotels || [];
-  const inclusions = pd.inclusions || [];
+  const hotels = Array.isArray(pd.hotels) ? pd.hotels : [];
+  const inclusions = Array.isArray(pd.inclusions) ? pd.inclusions : [];
   const hotelBookings = form.hotelBookings || [];
 
   const updatePackageDetails = (patch) =>
@@ -172,7 +172,7 @@ export const ConfirmationHotelsEditor = ({
                       <label className="form-label">Room Category</label>
                       <input type="text" className="form-input" disabled={readOnly} value={h.roomCategory || ''} placeholder="e.g. Deluxe Room" list={`cf-stay-rooms-${idx}`} onChange={(e) => handleUpdateStay(idx, { roomCategory: e.target.value })} />
                       <datalist id={`cf-stay-rooms-${idx}`}>
-                        {(h.roomOptions || []).map((room) => <option key={room} value={room} />)}
+                        {(Array.isArray(h.roomOptions) ? h.roomOptions : []).map((room) => <option key={room} value={room} />)}
                       </datalist>
                     </div>
                     <div>

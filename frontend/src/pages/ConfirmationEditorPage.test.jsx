@@ -333,6 +333,36 @@ describe('ConfirmationEditorPage: full editability across tabs', () => {
     expect(payload.quoteDetails.itinerary).toHaveLength(2);
     expect(payload.quoteDetails.flightDetails).toHaveLength(1);
   });
+
+  it('opens Land Service, Visa, and legacy malformed confirmations across all tabs without crashing', async () => {
+    const records = [
+      stored({ quotationType: 'Land Service', quote: { quotationType: 'Land Service', vehicles: null, landService: null, vehicleInclusions: null } }),
+      stored({ quotationType: 'Visa', quote: { quotationType: 'Visa', visa: null, visaFees: null, visaDocuments: null, visaInclusions: null } }),
+      stored({
+        travellers: [null],
+        customFields: [null],
+        hotelBookings: [null],
+        payment: null,
+        contacts: null,
+        quote: {
+          quotationType: 'Package',
+          packageDetails: { hotels: [null, { hotelName: 'Taj', roomOptions: null }], inclusions: [null, { text: 'Breakfast' }] },
+          itinerary: [null, { dayNumber: 1, title: null, description: null }],
+          priceTables: [null, { name: null, rows: null }],
+          importantNotes: 'Legacy note'
+        }
+      })
+    ];
+    for (const rec of records) {
+      confirmationService.get.mockResolvedValue({ success: true, data: rec });
+      show();
+      await screen.findByRole('heading', { name: '7H-CF-2026-001' });
+      const tabs = [...document.querySelectorAll('.cf-tab')];
+      expect(tabs.length).toBeGreaterThan(0);
+      for (const tab of tabs) await userEvent.click(tab);
+      cleanup();
+    }
+  });
 });
 
 
