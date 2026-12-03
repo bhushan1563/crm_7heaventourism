@@ -1,12 +1,23 @@
 import { line } from './itineraryInput.js';
 import { richToText, sanitizeRich } from './richText.js';
+import { itineraryPhotoTokens, normalizeQuotationCoverPhoto, normalizeQuotationFlightImages, normalizeQuotationItinerary } from './quotationItinerary.js';
+import { normalizeQuotationHotels, stayPhotoTokens } from './quotationHotels.js';
+import { normalizeQuotationLists } from './quotationLists.js';
+import { normalizeQuotationText, richLine, richParagraph, TEXT_LIMITS } from './quotationText.js';
+import { normalizeQuotationPriceTables } from './quotationPriceTables.js';
+import { normalizeQuotationVehicles } from './quotationVehicles.js';
+import { normalizeQuotationVisa } from './quotationVisa.js';
 
-// The booking information of a confirmation: travellers, payment, notes and the free-form "Additional details". Pure logic (no
-// database), so it can be tested exhaustively. Every problem comes back as a message in plain words that names the line.
+// The booking information of a confirmation: travellers, payment, notes, trip fields, and editable quote sections. Pure logic
+// (no database), so it can be tested exhaustively. Every problem comes back as a message in plain words that names the line.
 
 export const CONFIRMATION_LIMITS = {
   travellers: 50,
   name: 100,
+  destination: 150,
+  duration: 80,
+  paxDetails: 100,
+  optionName: 100,
   passport: 30,
   travellerNote: 200,
   maxAge: 120,
@@ -21,6 +32,8 @@ export const CONFIRMATION_LIMITS = {
   hotels: 50,
   hotelNo: 60,
   hotelPhone: 40,
+  flights: 30,
+  pricingItems: 30,
   maxAmount: 1_000_000_000,
   listItem: 300,
   listItems: 50
@@ -75,6 +88,26 @@ export const normalizeBookingInput = (body, current = {}) => {
     const r = dateInput(body.travelDate, 'the travel date');
     if (!r.ok) return r;
     data.travelDate = r.value;
+  }
+
+  // Editable trip summary fields: synced to both the top-level confirmation and the quote copy.
+  if (body.clientName !== undefined) {
+    const r = line(body.clientName, "the client's name", L.name, { required: true });
+    if (!r.ok) return r;
+    data.clientName = r.value;
+    data['quote.clientName'] = r.value;
+  }
+  for (const [key, label, max, syncQuote] of [
+    ['destination', 'the destination', L.destination, true],
+    ['duration', 'the duration', L.duration, true],
+    ['paxDetails', 'the guest breakdown', L.paxDetails, true],
+    ['optionName', 'the option name', L.optionName, false]
+  ]) {
+    if (body[key] === undefined) continue;
+    const r = line(body[key], label, max);
+    if (!r.ok) return r;
+    data[key] = r.value;
+    if (syncQuote) data[`quote.${key}`] = r.value;
   }
 
   // The client's contact details: the Send window keeps a WhatsApp number or an e-mail address typed there. Empty clears it.
@@ -270,3 +303,217 @@ export const normalizeBookingInput = (body, current = {}) => {
 
 /** Why a booking is being cancelled: required, one line. */
 export const normalizeCancelReason = (value) => line(value, 'a reason for cancelling', CONFIRMATION_LIMITS.reason, { required: true });
+
+const normalizeFlightSegments = (value) => {
+  if (!Array.isArray(value)) return fail('The flight details must be a list.');
+  if (value.length > CONFIRMATION_LIMITS.flights) return fail(`A booking can have at most ${CONFIRMATION_LIMITS.flights} flight segments.`);
+  const segments = [];
+  for (const [index, raw] of value.entries()) {
+    const n = index + 1;
+    if (!isPlainObject(raw)) return fail(`Flight segment ${n} is not valid.`);
+    const seg = {};
+    for (const [key, label, max] of [
+      ['flightType', `the flight type of segment ${n}`, 40],
+      ['airline', `the airline of segment ${n}`, 80],
+      ['flightNumber', `the flight number of segment ${n}`, 40],
+      ['operatedBy', `the operator of segment ${n}`, 100],
+      ['route', `the route of segment ${n}`, 120],
+      ['cabinClass', `the cabin class of segment ${n}`, 60],
+      ['fromAirport', `the departure airport of segment ${n}`, 100],
+      ['toAirport', `the arrival airport of segment ${n}`, 100],
+      ['depTime', `the departure time of segment ${n}`, 30],
+      ['arrTime', `the arrival time of segment ${n}`, 30],
+      ['depTerminal', `the departure terminal of segment ${n}`, 30],
+      ['arrTerminal', `the arrival terminal of segment ${n}`, 30],
+      ['duration', `the flight duration of segment ${n}`, 40],
+      ['flightStop', `the stop info of segment ${n}`, 40],
+      ['baggageCheckIn', `the check-in baggage of segment ${n}`, 40],
+      ['baggageCabin', `the cabin baggage of segment ${n}`, 40]
+    ]) {
+      const r = line(raw[key], label, max);
+      if (!r.ok) return r;
+      seg[key] = r.value;
+    }
+    for (const [key, label] of [['departureDate', `the departure date of segment ${n}`], ['depDate', `the departure date of segment ${n}`], ['arrDate', `the arrival date of segment ${n}`]]) {
+      const d = dateInput(raw[key], label);
+      if (!d.ok) return d;
+      seg[key] = d.value;
+    }
+    segments.push(seg);
+  }
+  return { ok: true, value: segments };
+};
+
+const normalizePricingSection = (raw) => {
+  if (!isPlainObject(raw)) return fail('The pricing breakdown must be a set of fields.');
+  const pricing = {};
+  for (const [key, label] of [
+    ['packageCostPerPerson', 'the package cost per person'],
+    ['airfareCostPerPerson', 'the airfare cost per person'],
+    ['otherCostPerPerson', 'the other cost per person'],
+    ['totalCostPerPerson', 'the total cost per person'],
+    ['grandTotal', 'the grand total']
+  ]) {
+    if (raw[key] === undefined) continue;
+    const r = amountInput(raw[key], label);
+    if (!r.ok) return r;
+    pricing[key] = r.value;
+  }
+  for (const [key, label] of [['packageCostNote', 'the package cost note'], ['airfareCostNote', 'the airfare cost note'], ['otherCostNote', 'the other cost note']]) {
+    if (raw[key] === undefined) continue;
+    const r = line(raw[key], label, 150);
+    if (!r.ok) return r;
+    pricing[key] = r.value;
+  }
+  if (raw.totalCostNote !== undefined) {
+    const r = richLine(raw.totalCostNote, 'the price line', TEXT_LIMITS.totalCostNote);
+    if (!r.ok) return r;
+    pricing.totalCostNote = r.value;
+  }
+  if (raw.notes !== undefined) {
+    const r = richParagraph(raw.notes, 'the pricing notes', TEXT_LIMITS.pricingNotes);
+    if (!r.ok) return r;
+    pricing.notes = r.value;
+  }
+  if (raw.items !== undefined) {
+    if (!Array.isArray(raw.items)) return fail('The pricing items must be a list.');
+    if (raw.items.length > CONFIRMATION_LIMITS.pricingItems) return fail(`There can be at most ${CONFIRMATION_LIMITS.pricingItems} pricing items.`);
+    const items = [];
+    for (const [i, item] of raw.items.entries()) {
+      const n = i + 1;
+      if (!isPlainObject(item)) return fail(`Pricing item ${n} is not valid.`);
+      const id = line(item.id, `the id of pricing item ${n}`, 40);
+      if (!id.ok) return id;
+      const name = line(item.name, `the name of pricing item ${n}`, 100);
+      if (!name.ok) return name;
+      const costPerPerson = amountInput(item.costPerPerson, `the cost per person of pricing item ${n}`);
+      if (!costPerPerson.ok) return costPerPerson;
+      const totalCost = amountInput(item.totalCost, `the total cost of pricing item ${n}`);
+      if (!totalCost.ok) return totalCost;
+      const note = line(item.note, `the note of pricing item ${n}`, 150);
+      if (!note.ok) return note;
+      items.push({
+        id: id.value,
+        name: name.value,
+        costPerPerson: costPerPerson.value,
+        totalCost: totalCost.value,
+        note: note.value,
+        isIncluded: item.isIncluded !== false,
+        type: item.type === 'fixed' ? 'fixed' : 'per_person'
+      });
+    }
+    pricing.items = items;
+  }
+  return { ok: true, value: pricing };
+};
+
+/**
+ * Validates all editable sections of the confirmation's `quote` copy (`quoteDetails` in PUT /api/confirmations/:id).
+ * Reuses the exact quotation normalizers so confirmation edits have the same bounds and XSS sanitization as quotations.
+ * @returns {{ ok: true, updates: object, photoTokens: string[] } | { ok: false, message: string }}
+ */
+export const normalizeConfirmationQuoteDetails = (raw) => {
+  if (raw === undefined) return { ok: true, updates: {}, photoTokens: [] };
+  if (!isPlainObject(raw)) return fail('The booking quotation details must be a set of fields.');
+
+  const updates = {};
+  const photoTokens = [];
+
+  if (raw.itinerary !== undefined) {
+    const days = normalizeQuotationItinerary(raw.itinerary);
+    if (!days.ok) return days;
+    updates.itinerary = days.value;
+    photoTokens.push(...itineraryPhotoTokens(days.value));
+  }
+
+  if (raw.packageDetails !== undefined) {
+    if (!isPlainObject(raw.packageDetails)) return fail('The package details must be a set of fields.');
+    const pd = {};
+    if (raw.packageDetails.hotels !== undefined) {
+      const stays = normalizeQuotationHotels(raw.packageDetails.hotels);
+      if (!stays.ok) return stays;
+      pd.hotels = stays.value;
+      photoTokens.push(...stayPhotoTokens(stays.value));
+    }
+    if (raw.packageDetails.inclusions !== undefined) {
+      const lists = normalizeQuotationLists({ packageDetails: { inclusions: raw.packageDetails.inclusions } });
+      if (!lists.ok) return lists;
+      pd.inclusions = lists.inclusions;
+    }
+    if (raw.packageDetails.roomInfo !== undefined) {
+      const text = normalizeQuotationText({ packageDetails: { roomInfo: raw.packageDetails.roomInfo } });
+      if (!text.ok) return text;
+      pd.roomInfo = text.roomInfo;
+    }
+    updates.packageDetails = pd;
+  }
+
+  if (raw.flightDetails !== undefined) {
+    const flights = normalizeFlightSegments(raw.flightDetails);
+    if (!flights.ok) return flights;
+    updates.flightDetails = flights.value;
+  }
+  if (raw.flightImages !== undefined) {
+    const imgs = normalizeQuotationFlightImages(raw.flightImages);
+    if (!imgs.ok) return imgs;
+    updates.flightImages = imgs.value;
+    photoTokens.push(...imgs.value.map((p) => p.token));
+  }
+  if (raw.asPerFlightTicket !== undefined) {
+    if (typeof raw.asPerFlightTicket !== 'boolean') return fail('The flight ticket mode must be yes or no.');
+    updates.asPerFlightTicket = raw.asPerFlightTicket;
+  }
+  if (raw.flightTicketNote !== undefined) {
+    const text = normalizeQuotationText({ flightTicketNote: raw.flightTicketNote });
+    if (!text.ok) return text;
+    updates.flightTicketNote = text.flightTicketNote;
+  }
+  if (raw.flightTicketUrl !== undefined) {
+    const url = line(raw.flightTicketUrl, 'the flight ticket link', 500);
+    if (!url.ok) return url;
+    updates.flightTicketUrl = url.value;
+  }
+
+  if (raw.priceTables !== undefined) {
+    const pt = normalizeQuotationPriceTables(raw.priceTables);
+    if (!pt.ok) return pt;
+    updates.priceTables = pt.value;
+  }
+  if (raw.pricing !== undefined) {
+    const pr = normalizePricingSection(raw.pricing);
+    if (!pr.ok) return pr;
+    updates.pricing = pr.value;
+  }
+
+  const vehicles = normalizeQuotationVehicles({ vehicles: raw.vehicles, landService: raw.landService });
+  if (!vehicles.ok) return vehicles;
+  if (vehicles.vehicles !== undefined) updates.vehicles = vehicles.vehicles;
+  if (vehicles.landService !== undefined) updates.landService = vehicles.landService;
+
+  const visa = normalizeQuotationVisa({ visa: raw.visa, visaFees: raw.visaFees });
+  if (!visa.ok) return visa;
+  if (visa.visa !== undefined) updates.visa = visa.visa;
+  if (visa.visaFees !== undefined) updates.visaFees = visa.visaFees;
+
+  const extraLists = normalizeQuotationLists({
+    vehicleInclusions: raw.vehicleInclusions,
+    visaDocuments: raw.visaDocuments,
+    visaInclusions: raw.visaInclusions
+  });
+  if (!extraLists.ok) return extraLists;
+  Object.assign(updates, extraLists.lists);
+
+  if (raw.endOfTourNote !== undefined) {
+    const text = normalizeQuotationText({ endOfTourNote: raw.endOfTourNote });
+    if (!text.ok) return text;
+    updates.endOfTourNote = text.endOfTourNote;
+  }
+  if (raw.coverPhoto !== undefined) {
+    const cp = normalizeQuotationCoverPhoto(raw.coverPhoto);
+    if (!cp.ok) return cp;
+    updates.coverPhoto = cp.value;
+    if (cp.value) photoTokens.push(cp.value.token);
+  }
+
+  return { ok: true, updates, photoTokens };
+};

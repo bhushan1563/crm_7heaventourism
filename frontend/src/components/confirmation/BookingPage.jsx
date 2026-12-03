@@ -18,16 +18,21 @@ const Heading = ({ children }) => (
  */
 export const BookingPage = ({ confirmation, view, id, renderPage }) => {
   const cancelled = confirmation.status === 'Cancelled';
+  const clientName = view.clientName || confirmation.clientName;
+  const destination = view.destination || confirmation.destination;
+  const duration = view.duration || confirmation.duration;
+  const paxDetails = view.paxDetails || confirmation.paxDetails;
+  const optionName = view.optionName ?? confirmation.optionName;
   // The trip at a glance: one line for each fact, the name of the fact on the left and the fact on the right.
   const facts = [
-    ['Guest', confirmation.clientName],
-    ['Destination', confirmation.destination],
+    ['Guest', clientName],
+    ['Destination', destination],
     ['Travel Date', view.travelDate ? formatLongDate(view.travelDate) : ''],
-    ['Return Date', formatLongDate(returnDate(view.travelDate, confirmation.duration))],
-    ['Duration', durationText(confirmation.duration)],
-    ['Guests', confirmation.paxDetails],
+    ['Return Date', formatLongDate(returnDate(view.travelDate, duration))],
+    ['Duration', durationText(duration)],
+    ['Guests', paxDetails],
     ['Confirmation No.', confirmation.confirmationNo],
-    ['Hotel Option', confirmation.optionName],
+    ['Hotel Option', optionName],
     ['Quotation No.', confirmation.quotationNo],
     ['Confirmed On', confirmation.confirmedAt ? formatLongDate(confirmation.confirmedAt) : '']
   ].filter(([, value]) => value);
@@ -40,7 +45,7 @@ export const BookingPage = ({ confirmation, view, id, renderPage }) => {
     <>
         <div className="quotation-keep" style={{ textAlign: 'center', margin: '4px 0 10px' }}>
           <h2 style={{ fontFamily: "'Lora', Georgia, serif", fontSize: '24px', fontWeight: 500, color: cancelled ? '#a4262c' : '#0a2742', letterSpacing: '0.18em', textTransform: 'uppercase', margin: 0 }}>Booking Confirmation</h2>
-          <div style={{ fontSize: '12px', fontWeight: 700, color: '#0a2742', marginTop: '3px' }}>{confirmation.destination}</div>
+          <div style={{ fontSize: '12px', fontWeight: 700, color: '#0a2742', marginTop: '3px' }}>{destination}</div>
         </div>
 
         {cancelled && (

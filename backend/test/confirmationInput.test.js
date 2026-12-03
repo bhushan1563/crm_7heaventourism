@@ -2,7 +2,7 @@ import './helpers.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fc from 'fast-check';
-import { CONFIRMATION_LIMITS as L, balanceOf, isFullyPaid, normalizeBookingInput, normalizeCancelReason } from '../src/utils/confirmationInput.js';
+import { CONFIRMATION_LIMITS as L, balanceOf, isFullyPaid, normalizeBookingInput, normalizeCancelReason, normalizeConfirmationQuoteDetails } from '../src/utils/confirmationInput.js';
 import { confirmationFromQuotation } from '../src/utils/confirmationSnapshot.js';
 
 const ok = (body, current) => {
@@ -318,4 +318,36 @@ test('property: whatever is sent for the hotels, it never throws, and what is ac
     }),
     { numRuns: 400 }
   );
+});
+
+test('trip summary fields (clientName, destination, duration, paxDetails, optionName) are tidied and synced to quote.*', () => {
+  const d = ok({ clientName: '  Aarav   Mehta ', destination: ' GOA ', duration: ' 4 Nights ', paxDetails: ' 2 Adults ', optionName: ' 5 Star ' });
+  assert.equal(d.clientName, 'Aarav Mehta');
+  assert.equal(d['quote.clientName'], 'Aarav Mehta');
+  assert.equal(d.destination, 'GOA');
+  assert.equal(d['quote.destination'], 'GOA');
+  assert.equal(d.duration, '4 Nights');
+  assert.equal(d['quote.duration'], '4 Nights');
+  assert.equal(d.paxDetails, '2 Adults');
+  assert.equal(d['quote.paxDetails'], '2 Adults');
+  assert.equal(d.optionName, '5 Star');
+  assert.match(bad({ clientName: '   ' }), /client's name/i);
+});
+
+test('normalizeConfirmationQuoteDetails validates and sanitizes hotels, inclusions, itinerary, flights and pricing', () => {
+  const res = normalizeConfirmationQuoteDetails({
+    itinerary: [{ dayNumber: 'Day 01', title: 'Arrival', description: '<p>Hi</p><script>bad()</script>', photos: [] }],
+    packageDetails: { hotels: [{ hotelName: 'Taj', amenities: ['Pool'] }], inclusions: ['<p>Breakfast</p><script>x</script>'], roomInfo: '1 Room' },
+    flightDetails: [{ flightType: 'Departure', airline: 'Indigo', flightNumber: '6E 101', depDate: '2027-04-10', arrDate: '' }],
+    asPerFlightTicket: false,
+    pricing: { totalCostPerPerson: '25000', grandTotal: '50000', items: [{ id: 'pkg', name: 'Package', costPerPerson: 25000 }] },
+    endOfTourNote: '***End***'
+  });
+  assert.equal(res.ok, true, res.message);
+  assert.doesNotMatch(res.updates.itinerary[0].description, /script|bad/);
+  assert.doesNotMatch(res.updates.packageDetails.inclusions[0], /script/);
+  assert.equal(res.updates.flightDetails[0].depDate.toISOString().slice(0, 10), '2027-04-10');
+  assert.equal(res.updates.pricing.grandTotal, 50000);
+  assert.equal(normalizeConfirmationQuoteDetails('bad').ok, false);
+  assert.equal(normalizeConfirmationQuoteDetails({ flightDetails: [{ depDate: '2027-02-31' }] }).ok, false);
 });

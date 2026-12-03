@@ -13,7 +13,7 @@ const money = (n) => `Rs ${(Number(n) || 0).toLocaleString('en-IN')}`;
  * changed; `errors` is what `bookingErrors` returns, shown next to the field that needs fixing. `hotels` are the hotels of the copy of
  * the quotation (for their names); the form holds one entry of details for each.
  */
-export const BookingEditor = ({ form, errors = {}, onChange, readOnly = false, hotels = [] }) => {
+export const BookingEditor = ({ form, errors = {}, onChange, readOnly = false, hotels = [], onEditHotels }) => {
   const setHotel = (index, patch) => onChange({ hotelBookings: form.hotelBookings.map((h, i) => (i === index ? { ...h, ...patch } : h)) });
   const setTraveller =(index, patch) => onChange({ travellers: form.travellers.map((t, i) => (i === index ? { ...t, ...patch } : t)) });
   const setDetail = (index, patch) => onChange({ customFields: form.customFields.map((d, i) => (i === index ? { ...d, ...patch } : d)) });
@@ -25,6 +25,44 @@ export const BookingEditor = ({ form, errors = {}, onChange, readOnly = false, h
 
   return (
     <div className="booking-editor">
+      <section className="glass-panel edit-section" aria-labelledby="be-trip">
+        <h3 id="be-trip" className="edit-section-title">Trip &amp; Client Details</h3>
+        <p className="edit-hint">Edit guest name, contact details, destination, duration, or group size directly on this confirmation.</p>
+        <div className="cf-trip-grid">
+          <div className="form-group">
+            <label className="form-label" htmlFor="clientName">Client name *</label>
+            <input id="clientName" type="text" className="form-input" value={form.clientName ?? ''} maxLength={L.name} disabled={readOnly} placeholder="e.g. Aarav Mehta" onChange={(e) => onChange({ clientName: e.target.value })} {...invalid('clientName')} />
+            {error('clientName')}
+          </div>
+          <div className="form-group">
+            <label className="form-label" htmlFor="clientPhone">Client phone</label>
+            <input id="clientPhone" type="tel" className="form-input" value={form.clientPhone ?? ''} maxLength={30} disabled={readOnly} placeholder="e.g. +91 98765 43210" onChange={(e) => onChange({ clientPhone: e.target.value })} {...invalid('clientPhone')} />
+            {error('clientPhone')}
+          </div>
+          <div className="form-group">
+            <label className="form-label" htmlFor="clientEmail">Client e-mail</label>
+            <input id="clientEmail" type="email" className="form-input" value={form.clientEmail ?? ''} maxLength={254} disabled={readOnly} placeholder="e.g. guest@example.com" onChange={(e) => onChange({ clientEmail: e.target.value })} {...invalid('clientEmail')} />
+            {error('clientEmail')}
+          </div>
+          <div className="form-group">
+            <label className="form-label" htmlFor="destination">Destination</label>
+            <input id="destination" type="text" className="form-input" value={form.destination ?? ''} maxLength={L.destination} disabled={readOnly} placeholder="e.g. RAJASTHAN" onChange={(e) => onChange({ destination: e.target.value })} {...invalid('destination')} />
+            {error('destination')}
+          </div>
+          <div className="form-group">
+            <label className="form-label" htmlFor="duration">Duration</label>
+            <input id="duration" type="text" className="form-input" value={form.duration ?? ''} maxLength={L.duration} disabled={readOnly} placeholder="e.g. 4 Nights / 5 Days" onChange={(e) => onChange({ duration: e.target.value })} />
+          </div>
+          <div className="form-group">
+            <label className="form-label" htmlFor="paxDetails">Guests (Pax)</label>
+            <input id="paxDetails" type="text" className="form-input" value={form.paxDetails ?? ''} maxLength={L.paxDetails} disabled={readOnly} placeholder="e.g. 2 Adults" onChange={(e) => onChange({ paxDetails: e.target.value })} />
+          </div>
+          <div className="form-group">
+            <label className="form-label" htmlFor="optionName">Selected option</label>
+            <input id="optionName" type="text" className="form-input" value={form.optionName ?? ''} maxLength={L.optionName} disabled={readOnly} placeholder="e.g. 4 Star Hotels" onChange={(e) => onChange({ optionName: e.target.value })} />
+          </div>
+        </div>
+      </section>
       <section className="glass-panel edit-section" aria-labelledby="be-travellers">
         <div className="edit-section-head">
           <h3 id="be-travellers" className="edit-section-title">Travellers <span className="edit-count">({form.travellers.length})</span></h3>
@@ -73,7 +111,14 @@ export const BookingEditor = ({ form, errors = {}, onChange, readOnly = false, h
 
       {form.hotelBookings.length > 0 && (
         <section className="glass-panel edit-section" aria-labelledby="be-hotels">
-          <h3 id="be-hotels" className="edit-section-title">Hotels <span className="edit-count">({form.hotelBookings.length})</span></h3>
+          <div className="edit-section-head">
+            <h3 id="be-hotels" className="edit-section-title">Hotels <span className="edit-count">({form.hotelBookings.length})</span></h3>
+            {onEditHotels && !readOnly && (
+              <button type="button" className="btn btn-outline btn-sm" onClick={onEditHotels}>
+                Edit stays &amp; inclusions
+              </button>
+            )}
+          </div>
           <p className="edit-hint">What each hotel gave once the room was booked. They are printed on the confirmation: the hotel's confirmation number under its name, its contact number after the address, and the times after the check-in and check-out dates. The contact number and times start from the hotel list.</p>
           <div className="be-rows">
             {form.hotelBookings.map((h, i) => {

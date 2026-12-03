@@ -374,7 +374,7 @@ export const generateConfirmationDocx = async (quotation, view, confirmation, { 
     ['Duration', quotation.duration],
     ['Guests', quotation.paxDetails],
     ['Confirmation No.', info.no || confirmation?.confirmationNo],
-    ['Hotel option', info.optionName || confirmation?.optionName],
+    ['Hotel option', info.optionName !== undefined ? info.optionName : confirmation?.optionName],
     ['Original quotation', confirmation?.quotationNo],
   ].filter(([, v]) => v);
   if (detailRows.length) {

@@ -34,7 +34,6 @@ import {
   CreditCard,
   AlertTriangle,
   ShieldAlert,
-  BookOpen,
   Car,
   Lock
 } from 'lucide-react';
@@ -44,8 +43,7 @@ import {
   QUOTATION_STATUSES,
   QUOTATION_TYPES,
   HOTEL_STAR_RATINGS,
-  MEAL_PLANS,
-  FLIGHT_TYPES
+  MEAL_PLANS
 } from '../config';
 import { useToast } from '../context/ToastContext';
 import quotationService from '../services/quotationService';
@@ -62,6 +60,8 @@ import ItineraryPicker from '../components/itinerary/ItineraryPicker';
 import HotelPicker from '../components/hotel/HotelPicker';
 import TagInput from '../components/itinerary/TagInput';
 import FormattedLine from '../components/quotation/FormattedLine';
+import ItineraryEditor from '../components/quotation/ItineraryEditor';
+import FlightsEditor from '../components/quotation/FlightsEditor';
 import OptionsEditor from '../components/quotation/OptionsEditor';
 import RateTable from '../components/quotation/RateTable';
 import { hotelsOfFirstOption, optionsProblem, repriceOptions, startHotelOptions, startOptions } from '../utils/quotationOptions';
@@ -467,25 +467,6 @@ export const QuotationBuilderPage = () => {
     setPricingActiveTab('total');
   };
 
-  // Itinerary helpers
-  const handleAddDay = () => {
-    setFormData(prev => {
-      const nextDayNum = (prev.itinerary?.length || 0) + 1;
-      const dayStr = nextDayNum < 10 ? `Day 0${nextDayNum}` : `Day ${nextDayNum}`;
-      return {
-        ...prev,
-        itinerary: [
-          ...(prev.itinerary || []),
-          {
-            dayNumber: dayStr,
-            title: '',
-            description: ''
-          }
-        ]
-      };
-    });
-  };
-
   // Copies a saved itinerary into this quotation. The days become part of the quotation and can be edited freely; the
   // library original is not touched. Returns { ok: false, message } when it cannot be inserted (the dialog shows why).
   const handleInsertItinerary = (itinerary, { mode, copyLists, fillDetails }) => {
@@ -504,21 +485,6 @@ export const QuotationBuilderPage = () => {
     }));
     showToast(`Added ${result.added} ${result.added === 1 ? 'day' : 'days'} from "${itinerary.title}". You can change anything here; the library itinerary stays as it was.`, 'success');
     return { ok: true };
-  };
-
-  const handleRemoveDay = (index) => {
-    setFormData(prev => ({
-      ...prev,
-      itinerary: (prev.itinerary || []).filter((_, i) => i !== index)
-    }));
-  };
-
-  const handleUpdateDay = (index, field, value) => {
-    setFormData(prev => {
-      const updated = [...(prev.itinerary || [])];
-      updated[index] = { ...updated[index], [field]: value };
-      return { ...prev, itinerary: updated };
-    });
   };
 
   // Hotel helpers
@@ -787,55 +753,6 @@ export const QuotationBuilderPage = () => {
       ...prev,
       importantNotes: (prev.importantNotes || []).filter((_, i) => i !== index)
     }));
-  };
-
-  // Flight Segment helpers
-  const handleAddFlight = () => {
-    setFormData(prev => {
-      const currentFlights = prev.flightDetails || [];
-      return {
-        ...prev,
-        flightDetails: [
-          ...currentFlights,
-          {
-            flightType: currentFlights.length === 0 ? 'Departure' : 'Return',
-            departureDate: '',
-            route: '',
-            cabinClass: 'Economy - Normal',
-            airline: 'Indigo',
-            flightNumber: '',
-            operatedBy: 'Operated by: Indigo',
-            fromAirport: '',
-            depTime: '',
-            depDate: '',
-            depTerminal: '',
-            duration: '',
-            flightStop: 'Non-stop',
-            toAirport: '',
-            arrTime: '',
-            arrDate: '',
-            arrTerminal: '',
-            baggageCheckIn: '15 kg',
-            baggageCabin: '7 kg'
-          }
-        ]
-      };
-    });
-  };
-
-  const handleRemoveFlight = (index) => {
-    setFormData(prev => ({
-      ...prev,
-      flightDetails: (prev.flightDetails || []).filter((_, i) => i !== index)
-    }));
-  };
-
-  const handleUpdateFlight = (index, field, value) => {
-    setFormData(prev => {
-      const flights = [...(prev.flightDetails || [])];
-      flights[index] = { ...flights[index], [field]: value };
-      return { ...prev, flightDetails: flights };
-    });
   };
 
   const statusPicked = useRef(false); // the person chose a status themselves: it is saved as chosen
@@ -1300,192 +1217,15 @@ export const QuotationBuilderPage = () => {
 
           {/* TAB 2: ITINERARY PLANNER */}
           {activeTab === 'itinerary' && (
-            <div className="animate-fade-in" style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <div style={{ fontSize: '0.85rem', fontWeight: 700 }}>
-                  {formData.quotationType === 'Events / Corporate' ? 'Event & Schedule Itinerary' : 'Day-by-Day Tour Itinerary'} ({formData.itinerary?.length || 0} Days)
-                </div>
-                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                  {can('itineraries', 'canRead') && (
-                    <button
-                      type="button"
-                      onClick={() => setPickerOpen(true)}
-                      className="btn btn-outline btn-sm"
-                      title="Copy a saved itinerary from the library into this quotation"
-                    >
-                      <BookOpen size={14} />
-                      <span>Insert from library</span>
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={handleAddDay}
-                    className="btn btn-outline-azure btn-sm"
-                  >
-                    <Plus size={14} />
-                    <span>Add Day</span>
-                  </button>
-                </div>
-              </div>
-
-              {formData.quotationType === 'Only Hotel' && (
-                <div style={{ fontSize: '0.78rem', color: 'var(--fg-0369A1)', background: 'var(--bg-E0F2FE)', padding: '8px 12px', borderRadius: '6px' }}>
-                  ℹ️ Note: For &quot;Only Hotel&quot; quotations, day-wise tour itinerary is optional. You can skip directly to Hotel Details and Pricing.
-                </div>
-              )}
-
-              {(!formData.itinerary || formData.itinerary.length === 0) ? (
-                <div
-                  style={{
-                    textAlign: 'center',
-                    padding: '36px 16px',
-                    borderRadius: '12px',
-                    border: '1px dashed var(--border-subtle)',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                    gap: '10px'
-                  }}
-                >
-                  <Calendar size={36} style={{ color: 'var(--fg-0EA5E9)', opacity: 0.8 }} />
-                  <div style={{ fontWeight: 700, color: 'var(--text-primary)', fontSize: '0.95rem' }}>
-                    No Itinerary Days Added Yet
-                  </div>
-                  <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', maxWidth: '340px' }}>
-                    Add Day 01 and write the plan yourself{can('itineraries', 'canRead') ? ', or copy a ready-made itinerary from the library' : ''}.
-                  </div>
-                  <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', justifyContent: 'center', marginTop: '6px' }}>
-                    <button
-                      type="button"
-                      onClick={handleAddDay}
-                      className="btn btn-primary btn-sm"
-                    >
-                      <Plus size={14} />
-                      <span>Add Day 01</span>
-                    </button>
-                    {can('itineraries', 'canRead') && (
-                      <button type="button" onClick={() => setPickerOpen(true)} className="btn btn-outline btn-sm">
-                        <BookOpen size={14} />
-                        <span>Insert from library</span>
-                      </button>
-                    )}
-                  </div>
-                </div>
-              ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                  {formData.itinerary.map((day, idx) => (
-                    <div
-                      key={idx}
-                      style={{
-                        padding: '12px',
-                        borderRadius: '10px',
-                        border: '1px solid rgba(255, 255, 255, 0.08)',
-                        backgroundColor: 'var(--bg-F8FAFC)',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: '10px'
-                      }}
-                    >
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
-                        <div style={{ display: 'flex', gap: '8px', flex: 1 }}>
-                          <input
-                            type="text"
-                            className="form-input"
-                            style={{ width: '90px', fontWeight: 700, color: 'var(--fg-0284C7)' }}
-                            value={day.dayNumber}
-                            onChange={(e) => handleUpdateDay(idx, 'dayNumber', e.target.value)}
-                            placeholder="Day 01"
-                          />
-                          <input
-                            type="text"
-                            className="form-input"
-                            style={{ flex: 1, fontWeight: 600 }}
-                            value={day.title}
-                            onChange={(e) => handleUpdateDay(idx, 'title', e.target.value)}
-                            placeholder="Day Title, e.g. Arrival & Local Sightseeing"
-                          />
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveDay(idx)}
-                          className="btn btn-danger btn-sm btn-icon"
-                          title="Delete Day"
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      </div>
-
-                      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                        <input
-                          type="text"
-                          className="form-input"
-                          style={{ flex: '1 1 180px' }}
-                          value={day.stay || ''}
-                          maxLength={120}
-                          onChange={(e) => handleUpdateDay(idx, 'stay', e.target.value)}
-                          placeholder="Overnight stay (optional), e.g. Ubud"
-                          aria-label={`Overnight stay for ${day.dayNumber || `Day ${idx + 1}`}`}
-                        />
-                        <input
-                          type="text"
-                          className="form-input"
-                          style={{ flex: '1 1 180px' }}
-                          value={day.meals || ''}
-                          maxLength={120}
-                          onChange={(e) => handleUpdateDay(idx, 'meals', e.target.value)}
-                          placeholder="Meals (optional), e.g. Breakfast, Dinner"
-                          aria-label={`Meals for ${day.dayNumber || `Day ${idx + 1}`}`}
-                        />
-                      </div>
-
-                      <LazyRichTextEditor
-                        value={day.description || ''}
-                        onChange={(description) => handleUpdateDay(idx, 'description', description)}
-                        maxLength={20000}
-                        minHeight={110}
-                        ariaLabel={`Description of ${day.dayNumber || `Day ${idx + 1}`}`}
-                        placeholder="Enter detailed day activities, pickup timings, visits, overnight stay..."
-                      />
-
-                      <PhotoGallery
-                        photos={day.photos || []}
-                        onChange={(photos) => handleUpdateDay(idx, 'photos', photos)}
-                        purpose="quotation"
-                        max={6}
-                        label={`Photos for ${day.dayNumber || `Day ${idx + 1}`}`}
-                        help="Shown with this day in the quotation and its PDF."
-                      />
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {/* End of the Tour Conclusion Banner */}
-              <div
-                style={{
-                  marginTop: '12px',
-                  padding: '14px 16px',
-                  borderRadius: '10px',
-                  border: '1px solid rgba(14, 165, 233, 0.3)',
-                  background: 'rgba(14, 165, 233, 0.05)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '8px'
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.825rem', fontWeight: 700, color: 'var(--fg-0284C7)' }}>
-                  <Sparkles size={15} />
-                  <span>End of Tour / Event Conclusion Banner</span>
-                </div>
-                <FormattedLine
-                  value={formData.endOfTourNote || '***End of the Tour***'}
-                  placeholder="e.g. ***End of the Tour***"
-                  ariaLabel="End of the tour banner"
-                  maxLength={200}
-                  onChange={(value) => setFormData((prev) => ({ ...prev, endOfTourNote: value }))}
-                />
-              </div>
-            </div>
+            <ItineraryEditor
+              itinerary={formData.itinerary}
+              endOfTourNote={formData.endOfTourNote}
+              quotationType={formData.quotationType}
+              canReadLibrary={can('itineraries', 'canRead')}
+              onOpenLibrary={() => setPickerOpen(true)}
+              onChangeItinerary={(itinerary) => setFormData((prev) => ({ ...prev, itinerary }))}
+              onChangeEndOfTourNote={(endOfTourNote) => setFormData((prev) => ({ ...prev, endOfTourNote }))}
+            />
           )}
 
           {/* TAB 3: HOTELS & ACCOMMODATIONS (NEW FORMAT) */}
@@ -1903,286 +1643,12 @@ export const QuotationBuilderPage = () => {
 
           {/* TAB 4: FLIGHT DETAILS */}
           {activeTab === 'flights' && (
-            <div className="animate-fade-in" style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
-                <div>
-                  <div style={{ fontSize: '0.95rem', fontWeight: 800, color: 'var(--text-primary)' }}>
-                    Flight Tickets & Route Configuration
-                  </div>
-                  <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-                    Configure airline segments or toggle &apos;As per flight ticket&apos; mode
-                  </div>
-                </div>
-
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <button
-                    type="button"
-                    onClick={() => printFlightVoucher(formData)}
-                    disabled={!can('quotations', 'canDownload')}
-                    className="btn btn-secondary btn-sm"
-                    title={can('quotations', 'canDownload') ? 'Print Flight Voucher' : 'You do not have the Download right, so printing is not available'}
-                  >
-                    <Printer size={14} />
-                    <span>Print Voucher</span>
-                  </button>
-
-                  {!formData.asPerFlightTicket && (
-                    <button
-                      type="button"
-                      onClick={handleAddFlight}
-                      className="btn btn-outline-azure btn-sm"
-                    >
-                      <Plus size={14} />
-                      <span>Add Segment</span>
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              {/* Screenshots of the flight: pasted or chosen here instead of typing every segment */}
-              <div style={{ padding: '14px 16px', borderRadius: '10px', backgroundColor: 'var(--bg-card)', border: '1px solid var(--border-subtle)' }}>
-                <PhotoGallery
-                  photos={formData.flightImages || []}
-                  onChange={(flightImages) => setFormData((prev) => ({ ...prev, flightImages }))}
-                  purpose="quotation"
-                  max={6}
-                  label="Flight screenshots"
-                  help="Instead of typing the flight, take a screenshot of the ticket or of the airline's page and paste it here (Ctrl+V), or choose or drop the image. It is shown on the flights page of the quotation and in its PDF."
-                />
-              </div>
-
-              {/* Mode Toggle */}
-              <div
-                style={{
-                  padding: '12px 16px',
-                  borderRadius: '10px',
-                  backgroundColor: 'var(--bg-card)',
-                  border: '1px solid var(--border-subtle)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  flexWrap: 'wrap',
-                  gap: '10px'
-                }}
-              >
-                <div>
-                  <div style={{ fontWeight: 700, fontSize: '0.85rem', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <Plane size={15} style={{ color: 'var(--fg-0EA5E9)' }} />
-                    <span>Flight Presentation Mode</span>
-                  </div>
-                </div>
-                <div style={{ display: 'flex', gap: '6px' }}>
-                  <button
-                    type="button"
-                    onClick={() => setFormData({ ...formData, asPerFlightTicket: false })}
-                    className={`btn btn-sm ${!formData.asPerFlightTicket ? 'btn-primary' : 'btn-ghost'}`}
-                  >
-                    Route Cards ({formData.flightDetails?.length || 0})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setFormData({ ...formData, asPerFlightTicket: true })}
-                    className={`btn btn-sm ${formData.asPerFlightTicket ? 'btn-primary' : 'btn-ghost'}`}
-                  >
-                    As Per Flight Ticket
-                  </button>
-                </div>
-              </div>
-
-              {formData.asPerFlightTicket ? (
-                <div
-                  style={{
-                    padding: '16px',
-                    borderRadius: '10px',
-                    backgroundColor: 'rgba(2, 132, 199, 0.06)',
-                    border: '1.5px solid #0284c7',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '10px'
-                  }}
-                >
-                  <label className="form-label" style={{ fontWeight: 700, color: 'var(--fg-0284C7)' }}>
-                    Flight Ticket Statement & Notes to Guest
-                  </label>
-                  <LazyRichTextEditor
-                    value={formData.flightTicketNote || ''}
-                    onChange={(value) => setFormData((prev) => ({ ...prev, flightTicketNote: value }))}
-                    maxLength={500}
-                    minHeight={80}
-                    ariaLabel="Flight ticket statement and notes to guest"
-                    placeholder="Flight details will be as per confirmed flight ticket."
-                  />
-                  <div className="form-group" style={{ marginTop: '6px' }}>
-                    <label className="form-label">Flight Ticket Document / URL (Optional)</label>
-                    <input
-                      type="url"
-                      className="form-input"
-                      placeholder="https://drive.google.com/file/... or URL to PDF"
-                      value={formData.flightTicketUrl || ''}
-                      onChange={(e) => setFormData({ ...formData, flightTicketUrl: e.target.value })}
-                    />
-                  </div>
-                </div>
-              ) : (
-                (!formData.flightDetails || formData.flightDetails.length === 0) ? (
-                  <div
-                    style={{
-                      textAlign: 'center',
-                      padding: '30px 16px',
-                      borderRadius: '10px',
-                      border: '1px dashed var(--border-subtle)',
-                      fontSize: '0.85rem',
-                      color: 'var(--text-muted)'
-                    }}
-                  >
-                    {formData.flightImages?.length
-                      ? "The flights page shows the screenshots above. You can also click 'Add Segment' to type a flight."
-                      : "No flight segments added. Paste a screenshot above, click 'Add Segment', or switch to 'As per flight ticket' mode."}
-                  </div>
-                ) : (
-                  formData.flightDetails.map((f, idx) => (
-                    <div
-                      key={idx}
-                      style={{
-                        padding: '12px',
-                        borderRadius: '10px',
-                        border: '1px solid var(--border-subtle)',
-                        backgroundColor: 'var(--bg-F8FAFC)',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: '10px'
-                      }}
-                    >
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <span style={{ fontWeight: 700, color: 'var(--fg-0284C7)', fontSize: '0.85rem' }}>
-                          Flight #{idx + 1}: {f.flightType || 'Segment'}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveFlight(idx)}
-                          className="btn btn-danger btn-sm btn-icon"
-                          title="Delete Flight"
-                        >
-                          <Trash2 size={13} />
-                        </button>
-                      </div>
-
-                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '8px' }}>
-                        <div>
-                          <label className="form-label">Flight Type</label>
-                          <select
-                            className="form-select"
-                            value={f.flightType}
-                            onChange={(e) => handleUpdateFlight(idx, 'flightType', e.target.value)}
-                          >
-                            {FLIGHT_TYPES.map((option) => (
-                              <option key={option.value} value={option.value}>{option.label}</option>
-                            ))}
-                          </select>
-                        </div>
-                        <div>
-                          <label className="form-label">Airline Name</label>
-                          <input
-                            type="text"
-                            className="form-input"
-                            value={f.airline}
-                            placeholder="e.g. Indigo"
-                            onChange={(e) => handleUpdateFlight(idx, 'airline', e.target.value)}
-                          />
-                        </div>
-                        <div>
-                          <label className="form-label">Flight Number</label>
-                          <input
-                            type="text"
-                            className="form-input"
-                            value={f.flightNumber}
-                            placeholder="e.g. 6E 6805"
-                            onChange={(e) => handleUpdateFlight(idx, 'flightNumber', e.target.value)}
-                          />
-                        </div>
-                      </div>
-
-                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
-                        <div>
-                          <label className="form-label">Departure Airport</label>
-                          <input
-                            type="text"
-                            className="form-input"
-                            placeholder="e.g. AMD - Ahmedabad"
-                            value={f.fromAirport}
-                            onChange={(e) => handleUpdateFlight(idx, 'fromAirport', e.target.value)}
-                          />
-                        </div>
-                        <div>
-                          <label className="form-label">Arrival Airport</label>
-                          <input
-                            type="text"
-                            className="form-input"
-                            placeholder="e.g. VNS - Varanasi"
-                            value={f.toAirport}
-                            onChange={(e) => handleUpdateFlight(idx, 'toAirport', e.target.value)}
-                          />
-                        </div>
-                      </div>
-
-                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr 1fr', gap: '8px' }}>
-                        <div>
-                          <label className="form-label">Dep. Date</label>
-                          <input
-                            type="date"
-                            className="form-input"
-                            value={toInputDate(f.depDate || f.departureDate)}
-                            onChange={(e) => {
-                              handleUpdateFlight(idx, 'depDate', e.target.value);
-                              handleUpdateFlight(idx, 'departureDate', e.target.value);
-                            }}
-                          />
-                        </div>
-                        <div>
-                          <label className="form-label">Arr. Date</label>
-                          <input
-                            type="date"
-                            className="form-input"
-                            value={toInputDate(f.arrDate)}
-                            onChange={(e) => handleUpdateFlight(idx, 'arrDate', e.target.value)}
-                          />
-                        </div>
-                        <div>
-                          <label className="form-label">Dep. Time</label>
-                          <input
-                            type="text"
-                            className="form-input"
-                            placeholder="11:20"
-                            value={f.depTime}
-                            onChange={(e) => handleUpdateFlight(idx, 'depTime', e.target.value)}
-                          />
-                        </div>
-                        <div>
-                          <label className="form-label">Arr. Time</label>
-                          <input
-                            type="text"
-                            className="form-input"
-                            placeholder="13:10"
-                            value={f.arrTime}
-                            onChange={(e) => handleUpdateFlight(idx, 'arrTime', e.target.value)}
-                          />
-                        </div>
-                        <div>
-                          <label className="form-label">Duration</label>
-                          <input
-                            type="text"
-                            className="form-input"
-                            placeholder="01H:50M"
-                            value={f.duration}
-                            onChange={(e) => handleUpdateFlight(idx, 'duration', e.target.value)}
-                          />
-                        </div>
-                      </div>
-                    </div>
-                  ))
-                )
-              )}
-            </div>
+            <FlightsEditor
+              data={formData}
+              canDownload={can('quotations', 'canDownload')}
+              onPrintVoucher={() => printFlightVoucher(formData)}
+              onChange={(patch) => setFormData((prev) => ({ ...prev, ...patch }))}
+            />
           )}
 
           {/* TAB 5: DEDICATED SEPARATE PRICING PAGE / TABS */}

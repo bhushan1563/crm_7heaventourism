@@ -5,7 +5,7 @@ import { bookingErrors, bookingPayload, firstErrorKey, formFromConfirmation, hot
 // What each hotel gave once the room was booked: its confirmation number, contact number and the times.
 
 const stay = (name, over = {}) => ({ hotelName: name, city: 'Udaipur', address: '12 Lake Road', contactNumber: '+91 294 111 2222', checkInTime: '14:00', checkOutTime: '11:00', ...over });
-const confirmation = (over = {}) => ({ confirmationNo: '7H-CF-2026-001', confirmedAt: '2026-11-04T10:00:00.000Z', status: 'Confirmed', quote: { destination: 'UDAIPUR', packageDetails: { hotels: [stay('Hotel Sunrise'), stay('Hotel Moonlight', { contactNumber: '', checkInTime: '', checkOutTime: '' })] } }, ...over });
+const confirmation = (over = {}) => ({ confirmationNo: '7H-CF-2026-001', clientName: 'Aarav Mehta', confirmedAt: '2026-11-04T10:00:00.000Z', status: 'Confirmed', quote: { destination: 'UDAIPUR', packageDetails: { hotels: [stay('Hotel Sunrise'), stay('Hotel Moonlight', { contactNumber: '', checkInTime: '', checkOutTime: '' })] } }, ...over });
 const formOf = (c) => formFromConfirmation(c);
 
 describe('the details of each hotel in the form', () => {

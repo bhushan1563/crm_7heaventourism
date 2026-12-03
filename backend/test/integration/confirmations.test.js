@@ -208,12 +208,37 @@ test('booking details are saved, validated in plain words, and the balance is al
   assert.equal(stored.travellers.length, 2);
 });
 
-test('only the booking details can be edited: the status, the copy and the numbers cannot be set through an update', async () => {
+test('protected server fields cannot be overwritten, while explicit trip and quoteDetails fields are validated and saved', async () => {
   const q = await makeQuotation();
   const c = (await confirm(q)).data;
-  const r = (await conf(`/${c._id}`, asAdmin({ status: 'Cancelled', confirmationNo: 'HACK', quote: { destination: 'ELSEWHERE' }, quotationId: 'x', clientName: 'Changed', notes: 'ok' }, 'PUT'))).body;
+  const r = (await conf(`/${c._id}`, asAdmin({ status: 'Cancelled', confirmationNo: 'HACK', quote: { destination: 'ELSEWHERE' }, quotationId: 'x', notes: 'ok' }, 'PUT'))).body;
   assert.equal(r.success, true, r.message);
   assert.deepEqual([r.data.status, r.data.confirmationNo, r.data.quote.destination, r.data.clientName, r.data.notes], ['Confirmed', c.confirmationNo, 'RAJASTHAN', 'Aarav Mehta', 'ok']);
+
+  const edited = (await conf(`/${c._id}`, asAdmin({
+    clientName: 'Aarav Updated',
+    destination: 'UDAIPUR & JAIPUR',
+    duration: '5 Nights / 6 Days',
+    paxDetails: '4 Adults',
+    optionName: '5 Star Option',
+    quoteDetails: {
+      packageDetails: { hotels: [stay('Taj Lake Palace')], roomInfo: '2 Deluxe Rooms', inclusions: ['Daily breakfast', 'Airport pickup'] },
+      itinerary: [{ dayNumber: 'Day 01', title: 'Royal Welcome', description: '<p>Palace check-in</p>', stay: 'Udaipur', meals: 'Dinner', photos: [] }],
+      flightDetails: [{ flightType: 'Departure', airline: 'Indigo', flightNumber: '6E 101', fromAirport: 'BOM', toAirport: 'UDR', depTime: '09:00', arrTime: '10:30' }],
+      asPerFlightTicket: false,
+      endOfTourNote: '***Happy Journey***'
+    }
+  }, 'PUT'))).body;
+  assert.equal(edited.success, true, edited.message);
+  assert.deepEqual([edited.data.clientName, edited.data.destination, edited.data.duration, edited.data.paxDetails, edited.data.optionName], ['Aarav Updated', 'UDAIPUR & JAIPUR', '5 Nights / 6 Days', '4 Adults', '5 Star Option']);
+  assert.equal(edited.data.quote.clientName, 'Aarav Updated');
+  assert.equal(edited.data.quote.destination, 'UDAIPUR & JAIPUR');
+  assert.equal(edited.data.quote.packageDetails.hotels[0].hotelName, 'Taj Lake Palace');
+  assert.deepEqual(edited.data.quote.packageDetails.inclusions, ['Daily breakfast', 'Airport pickup']);
+  assert.equal(edited.data.quote.packageDetails.roomInfo, '2 Deluxe Rooms');
+  assert.equal(edited.data.quote.itinerary[0].title, 'Royal Welcome');
+  assert.equal(edited.data.quote.flightDetails[0].flightNumber, '6E 101');
+  assert.equal(edited.data.quote.endOfTourNote, '***Happy Journey***');
 });
 
 test('two people editing the same booking: the second save is refused, not silently merged', async () => {

@@ -276,3 +276,63 @@ describe('ConfirmationEditorPage: sending the booking to the client', () => {
   });
 });
 
+describe('ConfirmationEditorPage: full editability across tabs', () => {
+  it('edits trip details, hotels & inclusions, itinerary, flights, and pricing directly in the confirmation', async () => {
+    const fullRecord = stored({
+      quotationType: 'Only Hotel',
+      duration: '3 Nights / 4 Days',
+      quote: {
+        quotationType: 'Only Hotel',
+        destination: 'RAJASTHAN',
+        duration: '3 Nights / 4 Days',
+        packageDetails: { hotels: [{ hotelName: 'Hotel Sunrise', city: 'Udaipur', roomCategory: 'Deluxe', mealPlan: 'CP (Breakfast Only)', nights: '3 Nights' }], inclusions: ['Breakfast'], roomInfo: '1 Room' },
+        itinerary: [{ dayNumber: 'Day 01', title: 'Arrival', description: 'Welcome', stay: 'Udaipur', meals: 'Dinner', photos: [] }],
+        flightDetails: [],
+        priceTables: [{ name: 'Option 1', layout: 'sheet', rows: [{ label: 'Adult', package: 30000, airfare: 0, visa: 0, tcs: 0, additionalCosting: 0, pax: 2 }] }],
+        pricing: { grandTotal: 60000 }
+      }
+    });
+    confirmationService.get.mockResolvedValue({ success: true, data: fullRecord });
+    confirmationService.update.mockResolvedValue({ success: true, message: 'Booking details saved.', data: fullRecord });
+
+    show();
+    await screen.findByRole('heading', { name: '7H-CF-2026-001' });
+
+    // 1. Edit Client Name & Destination on Booking & Payment tab
+    const clientInput = screen.getByLabelText('Client name *');
+    await userEvent.clear(clientInput);
+    await userEvent.type(clientInput, 'Aarav M. Updated');
+
+    // 2. Switch to Hotels & Inclusions tab and edit Hotel Name + add Inclusion
+    await userEvent.click(screen.getByRole('button', { name: /Hotels & Inclusions/ }));
+    const hotelInput = screen.getByDisplayValue('Hotel Sunrise');
+    await userEvent.clear(hotelInput);
+    await userEvent.type(hotelInput, 'Taj Lake Palace');
+    await userEvent.click(screen.getByRole('button', { name: /Add Inclusion/ }));
+
+    // 3. Switch to Itinerary tab and add a day
+    await userEvent.click(screen.getByRole('button', { name: /^Itinerary$/ }));
+    await userEvent.click(screen.getByRole('button', { name: /Add Day/ }));
+    expect(screen.getByDisplayValue('Day 02')).toBeInTheDocument();
+
+    // 4. Switch to Flights tab and add a segment
+    await userEvent.click(screen.getByRole('button', { name: /^Flights$/ }));
+    await userEvent.click(screen.getByRole('button', { name: /Add Segment/ }));
+    expect(screen.getByText(/Flight #1/)).toBeInTheDocument();
+
+    // 5. Switch to Pricing Breakdown tab
+    await userEvent.click(screen.getByRole('button', { name: /Pricing Breakdown/ }));
+    expect(screen.getByText('Voucher Pricing Breakdown')).toBeInTheDocument();
+
+    // Save changes and verify payload carries all edited sections cleanly
+    await userEvent.click(screen.getByRole('button', { name: /Save changes/ }));
+    await waitFor(() => expect(confirmationService.update).toHaveBeenCalled());
+    const [, payload] = confirmationService.update.mock.calls[0];
+    expect(payload.clientName).toBe('Aarav M. Updated');
+    expect(payload.quoteDetails.packageDetails.hotels[0].hotelName).toBe('Taj Lake Palace');
+    expect(payload.quoteDetails.itinerary).toHaveLength(2);
+    expect(payload.quoteDetails.flightDetails).toHaveLength(1);
+  });
+});
+
+

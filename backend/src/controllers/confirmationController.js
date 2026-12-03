@@ -5,11 +5,12 @@ import GuestModel from '../models/Guest.js';
 import { findQuotationDocument } from './quotationController.js';
 import { findGuestDocument } from './guestController.js';
 import { confirmationFromQuotation } from '../utils/confirmationSnapshot.js';
-import { balanceOf, isFullyPaid, normalizeBookingInput, normalizeCancelReason } from '../utils/confirmationInput.js';
+import { balanceOf, isFullyPaid, normalizeBookingInput, normalizeCancelReason, normalizeConfirmationQuoteDetails } from '../utils/confirmationInput.js';
 import { escapeRegex, queryString } from '../utils/security.js';
 import { friendlyMessage } from '../utils/errors.js';
 import { CLAIM_MARK, releaseStaleClaim } from '../services/confirmationClaims.js';
 import { loadMasterText } from '../services/masterText.js';
+import { loadPhotoSizes } from '../services/photoRefs.js';
 import { isMissingStandardText, withStandardText } from '../utils/standardText.js';
 
 const fail = (res, message) => res.status(200).json({ success: false, message });
@@ -217,17 +218,37 @@ export const updateConfirmation = async (req, res) => {
       }
     }
 
+    // Validate & normalize any editable quotation snapshot sections (hotels, inclusions, itinerary, flights, pricing, vehicles, visa).
+    const rawQuoteDetails = req.body.quoteDetails !== undefined
+      ? req.body.quoteDetails
+      : Array.isArray(req.body.itinerary) ? { itinerary: req.body.itinerary } : undefined;
+    const qd = normalizeConfirmationQuoteDetails(rawQuoteDetails);
+    if (!qd.ok) return fail(res, qd.message);
+
     let cleanItinerary = null;
-    if (Array.isArray(req.body.itinerary)) {
-      cleanItinerary = req.body.itinerary.map((day, idx) => ({
-        dayNumber: day.dayNumber || `Day ${String(idx + 1).padStart(2, '0')}`,
-        title: String(day.title || '').trim(),
-        description: String(day.description || '').trim(),
-        stay: String(day.stay || '').trim(),
-        meals: String(day.meals || '').trim(),
-        photos: Array.isArray(day.photos) ? day.photos : []
-      }));
-      input.data['quote.itinerary'] = cleanItinerary;
+    if (Object.keys(qd.updates).length > 0) {
+      const loaded = await loadPhotoSizes(qd.photoTokens);
+      if (!loaded.ok) return fail(res, loaded.message);
+      const sized = (photos) => (photos || []).map((p) => ({ ...p, ...loaded.sizeOf(p.token) }));
+      const u = qd.updates;
+
+      if (u.itinerary !== undefined) {
+        cleanItinerary = u.itinerary.map((d) => ({ ...d, photos: sized(d.photos) }));
+        input.data['quote.itinerary'] = cleanItinerary;
+      }
+      if (u.packageDetails) {
+        if (u.packageDetails.hotels !== undefined) input.data['quote.packageDetails.hotels'] = u.packageDetails.hotels.map((s) => ({ ...s, photos: sized(s.photos) }));
+        if (u.packageDetails.inclusions !== undefined) input.data['quote.packageDetails.inclusions'] = u.packageDetails.inclusions;
+        if (u.packageDetails.roomInfo !== undefined) input.data['quote.packageDetails.roomInfo'] = u.packageDetails.roomInfo;
+      }
+      if (u.flightImages !== undefined) input.data['quote.flightImages'] = sized(u.flightImages);
+      if (u.coverPhoto !== undefined) input.data['quote.coverPhoto'] = u.coverPhoto ? sized([u.coverPhoto])[0] : null;
+      if (u.pricing !== undefined) {
+        for (const [pk, pv] of Object.entries(u.pricing)) input.data[`quote.pricing.${pk}`] = pv;
+      }
+      for (const key of ['flightDetails', 'asPerFlightTicket', 'flightTicketNote', 'flightTicketUrl', 'priceTables', 'vehicles', 'landService', 'vehicleInclusions', 'visa', 'visaFees', 'visaDocuments', 'visaInclusions', 'endOfTourNote']) {
+        if (u[key] !== undefined) input.data[`quote.${key}`] = u[key];
+      }
     }
 
     // Two people editing the same booking: the second save must not silently overwrite the first.

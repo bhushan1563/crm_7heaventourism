@@ -31,8 +31,51 @@ describe('the form and the payload', () => {
     expect(p.customFields).toEqual([{ label: 'Driver', value: 'Raju' }]);
   });
   it('copes with a confirmation that has nothing yet', () => {
-    expect(formFromConfirmation(undefined)).toEqual({ travelDate: '', travellers: [], payment: { totalAmount: 0, received: 0, balanceDueDate: '', supplier: '', note: '' }, contacts: { coordinator: { name: '', numbers: [''] }, emergency: { name: '', numbers: [''] } }, showPricing: false, hotelBookings: [], notes: '', additionalServices: '', importantNotes: '', customFields: [], quoteNotes: { exclusions: [], paymentPolicy: [], cancellationPolicy: [], vehicleNotes: [], importantNotes: [] } });
+    const empty = formFromConfirmation(undefined);
+    expect(empty).toMatchObject({
+      clientName: '', clientEmail: '', clientPhone: '', destination: '', duration: '', paxDetails: '', optionName: '',
+      travelDate: '', travellers: [],
+      payment: { totalAmount: 0, received: 0, balanceDueDate: '', supplier: '', note: '' },
+      contacts: { coordinator: { name: '', numbers: [''] }, emergency: { name: '', numbers: [''] } },
+      showPricing: false, hotelBookings: [], notes: '', additionalServices: '', importantNotes: '', customFields: [],
+      quoteNotes: { exclusions: [], paymentPolicy: [], cancellationPolicy: [], vehicleNotes: [], importantNotes: [] }
+    });
+    expect(empty.quoteDetails.packageDetails).toEqual({ hotels: [], inclusions: [], roomInfo: '' });
+    expect(empty.quoteDetails.itinerary).toEqual([]);
+    expect(empty.quoteDetails.flightDetails).toEqual([]);
     expect(toDateInput(null)).toBe('');
+  });
+
+  it('merges unsaved trip, hotel stay, itinerary, flight, pricing and terms edits into quotationOf and bookingView', () => {
+    const c = { confirmationNo: '7H-CF-2026-010', clientName: 'Old Name', destination: 'GOA', duration: '3 Nights', paxDetails: '2 Adults', quote: { destination: 'GOA', packageDetails: { hotels: [{ hotelName: 'Old Hotel' }], inclusions: ['Breakfast'] }, itinerary: [{ dayNumber: 'Day 01', title: 'Arrival' }] } };
+    const f = formFromConfirmation(c);
+    f.clientName = 'New Name';
+    f.destination = 'NORTH GOA';
+    f.duration = '4 Nights / 5 Days';
+    f.paxDetails = '4 Adults';
+    f.optionName = '5 Star';
+    f.quoteDetails.packageDetails.hotels[0].hotelName = 'New Resort';
+    f.quoteDetails.packageDetails.inclusions = ['Breakfast', 'Dinner'];
+    f.quoteDetails.itinerary[0].title = 'Beach Arrival';
+    f.quoteNotes.exclusions = ['Airfare'];
+    const q = quotationOf(c, f);
+    expect(q.clientName).toBe('New Name');
+    expect(q.destination).toBe('NORTH GOA');
+    expect(q.duration).toBe('4 Nights / 5 Days');
+    expect(q.paxDetails).toBe('4 Adults');
+    expect(q.packageDetails.hotels[0].hotelName).toBe('New Resort');
+    expect(q.packageDetails.inclusions).toEqual(['Breakfast', 'Dinner']);
+    expect(q.itinerary[0].title).toBe('Beach Arrival');
+    expect(q.exclusions).toEqual(['Airfare']);
+    expect(q.confirmationInfo.optionName).toBe('5 Star');
+    const v = bookingView(c, f);
+    expect(v.clientName).toBe('New Name');
+    expect(v.destination).toBe('NORTH GOA');
+    expect(v.optionName).toBe('5 Star');
+    const p = bookingPayload(f, 'Package');
+    expect(p.clientName).toBe('New Name');
+    expect(p.quoteDetails.packageDetails.hotels[0].hotelName).toBe('New Resort');
+    expect(p.quoteDetails.itinerary[0].title).toBe('Beach Arrival');
   });
   it('keeps the tour coordinator and the emergency contact with several numbers, leaving a blank box to type in', () => {
     const f = formFromConfirmation({ contacts: { coordinator: { name: 'Ravi Shah', numbers: ['+91 98765 43210', '0294 242 8800'] } } });
