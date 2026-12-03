@@ -1689,6 +1689,17 @@ export const QuotationBuilderPage = () => {
                 )}
               </div>
               <PriceTablesEditor tables={tablesOf(formData)} quotation={formData} onChange={(mine) => setFormData((prev) => ({ ...prev, priceTables: withTables(prev, mine) }))} />
+              <div className="form-group">
+                <label className="form-label">Payment Terms & Additional Pricing Remarks</label>
+                <LazyRichTextEditor
+                  value={formData.pricing?.notes || ''}
+                  onChange={(value) => setFormData((prev) => ({ ...prev, pricing: { ...prev.pricing, notes: value } }))}
+                  maxLength={1000}
+                  minHeight={70}
+                  ariaLabel="Payment terms and additional pricing remarks"
+                  placeholder="e.g. 50% advance upon confirmation, balance 15 days before travel date."
+                />
+              </div>
             </div>
           )}
 

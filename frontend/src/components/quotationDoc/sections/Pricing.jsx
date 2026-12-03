@@ -5,6 +5,7 @@ import { cellText, rowTotal, sheetColumns, tableLayout, tableTotal } from '../..
 import { roomDefaults, roomRowNights, roomRowRooms, roomRowTotal } from '../../../utils/roomTables';
 import { OPTIONAL_MARK, priceListLines } from '../../../utils/pricingLines';
 import { shownPriceNote } from '../../../utils/pricingNote';
+import { richToPlainText, toDocumentHtml } from '../../../utils/richText';
 
 const rs = (n) => `Rs ${(Number(n) || 0).toLocaleString('en-IN')}`;
 const ROOM_HEADS = ['Room', 'Per room per night', 'No of nights', 'No of rooms', 'Total'];
@@ -78,14 +79,27 @@ export const OptionPriceTable = ({ table, quotation }) => (
   </div>
 );
 
+/** Payment terms & additional pricing remarks, rendered in a proper block container so lists and paragraphs stay well-formed. */
+export const PricingNotes = ({ notes, standalone = false }) => {
+  if (!richToPlainText(notes || '').trim()) return null;
+  const body = (
+    <div className="nt">
+      <div className="nt-title">Additional Pricing Details &amp; Notes</div>
+      <div className="qd-rich" dangerouslySetInnerHTML={{ __html: toDocumentHtml(notes) }} />
+    </div>
+  );
+  return standalone ? <div className="quotation-keep qd-pricelist" style={{ marginTop: 14 }}>{body}</div> : body;
+};
+
 /** The pricing tables of a quotation: each option's name, table and Grand Total. */
-export const PriceTables = ({ tables, quotation }) => (
+export const PriceTables = ({ tables, quotation, pricingNotes = '' }) => (
   <div>
     {tables.map((table, i) => (
       <div key={i} className="quotation-keep" style={{ marginBottom: 14 }}>
         {tableLayout(table) === 'rooms' ? <RoomsTable table={table} quotation={quotation} title index={i} /> : <SheetTable table={table} quotation={quotation} title index={i} />}
       </div>
     ))}
+    <PricingNotes notes={pricingNotes} standalone />
   </div>
 );
 
@@ -99,13 +113,19 @@ const Line = ({ line }) => (
 /** The per-person price list of a quotation without pricing tables, or only what is typed on top of the hotel options. */
 export const PriceList = ({ quotation, pricing, hasOptions, type }) => {
   const items = pricing.items?.length ? pricing.items : [];
+  const hasNotes = Boolean(richToPlainText(pricing.notes || '').trim());
   if (hasOptions) {
     const extras = priceListLines(pricing, { extrasOnly: true });
-    if (!extras.length) return null;
+    if (!extras.length && !hasNotes) return null;
     return (
       <div className="quotation-keep qd-pricelist">
-        <h3>Additional Components: -</h3>
-        {extras.map((line, i) => <Line key={i} line={line} />)}
+        {extras.length > 0 && (
+          <>
+            <h3>Additional Components: -</h3>
+            {extras.map((line, i) => <Line key={i} line={line} />)}
+          </>
+        )}
+        {hasNotes && <PricingNotes notes={pricing.notes} />}
       </div>
     );
   }
@@ -125,7 +145,7 @@ export const PriceList = ({ quotation, pricing, hasOptions, type }) => {
         <div className="chip"><RichLine html={shownPriceNote(pricing)} /></div>
         {pricing.grandTotal > 0 && <div className="gt">{type === 'Only Hotel' ? 'Grand Total' : 'Total Package'}: Rs {pricing.grandTotal.toLocaleString('en-IN')}</div>}
       </div>
-      {pricing.notes && <div className="nt">Note: <RichLine html={pricing.notes} /></div>}
+      <PricingNotes notes={pricing.notes} />
     </div>
   );
 };

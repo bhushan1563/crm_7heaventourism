@@ -52,12 +52,13 @@ export const QuotationDocumentView = ({ quotation, id = 'quotation-doc', before 
   const priceTables = hidePrices ? [] : tablesOf(quotation).filter(tableHasData);
   const hasPriceTables = priceTables.length > 0;
   const pricingItems = pricing.items?.length ? pricing.items : [];
-  const hasPricingSection = !hidePrices && Boolean(pricingItems.length > 0 || pricing.packageCostPerPerson > 0 || pricing.airfareCostPerPerson > 0 || pricing.otherCostPerPerson > 0 || pricing.totalCostPerPerson > 0 || pricing.grandTotal > 0 || pricing.totalCostNote);
-  // What the pricing page holds: the tables; or the price list; or, when the hotel options carry their own prices, only what is typed on top of them.
+  const hasPricingNotes = !hidePrices && Boolean(richToPlainText(pricing.notes || '').trim());
+  const hasPricingSection = !hidePrices && Boolean(pricingItems.length > 0 || pricing.packageCostPerPerson > 0 || pricing.airfareCostPerPerson > 0 || pricing.otherCostPerPerson > 0 || pricing.totalCostPerPerson > 0 || pricing.grandTotal > 0 || pricing.totalCostNote || hasPricingNotes);
+  // What the pricing page holds: the tables; or the price list; or, when the hotel options carry their own prices, extras and pricing remarks typed on top of them.
   let pricingMode = null;
   if (hasPriceTables && !hasOptions) pricingMode = 'tables';
   else if (!hasPriceTables && hasPricingSection && !isLand && !isVisa) {
-    pricingMode = hasOptions ? (priceListLines(pricing, { extrasOnly: true }).length ? 'extras' : null) : 'list';
+    pricingMode = hasOptions ? (priceListLines(pricing, { extrasOnly: true }).length || hasPricingNotes ? 'extras' : null) : 'list';
   }
 
   const flightImages = quotation.flightImages || [];
@@ -108,13 +109,13 @@ export const QuotationDocumentView = ({ quotation, id = 'quotation-doc', before 
       {has.journey && <JourneyPage model={model} quotation={quotation} numeral={numeral('journey')} id={pageId('journey')} />}
       {has.days && <ShapePage model={model} quotation={quotation} id={pageId('shape')} />}
       {has.days && <DaysPage model={model} quotation={quotation} id={pageId('days')} />}
-      {has.stay && <StayPage model={model} quotation={quotation} numeral={numeral('stay')} id={pageId('stay')} tables={priceTables} priced={hasPriceTables} hidePrices={hidePrices} confirmed={isConfirmation} />}
+      {has.stay && <StayPage model={model} quotation={quotation} numeral={numeral('stay')} id={pageId('stay')} tables={priceTables} priced={hasPriceTables} hidePrices={hidePrices} confirmed={isConfirmation} pricingNotes={!has.pricing && hasPricingNotes ? pricing.notes : ''} />}
       {has.visa && <VisaPage model={model} quotation={quotation} numeral={numeral('visa')} id={pageId('visa')} hidePrices={hidePrices} />}
       {has.land && <LandPage model={model} quotation={quotation} numeral={numeral('land')} id={pageId('land')} hidePrices={hidePrices} />}
       {has.flights && <FlightsPage model={model} quotation={quotation} numeral={numeral('flights')} id={pageId('flights')} />}
       {has.pricing && (
         <PricingPage model={model} quotation={quotation} numeral={numeral('pricing')} id={pageId('pricing')}>
-          {pricingMode === 'tables' ? <PriceTables tables={priceTables} quotation={quotation} /> : <PriceList quotation={quotation} pricing={pricing} hasOptions={hasOptions} type={type} />}
+          {pricingMode === 'tables' ? <PriceTables tables={priceTables} quotation={quotation} pricingNotes={hasPricingNotes ? pricing.notes : ''} /> : <PriceList quotation={quotation} pricing={pricing} hasOptions={hasOptions} type={type} />}
         </PricingPage>
       )}
       {has.terms && <TermsPage model={model} quotation={quotation} numeral={numeral('terms')} id={pageId('terms')} confirmation={isConfirmation} inclusions={inclusions} additionalPieces={additionalPieces} bookingTexts={bookingTexts} />}

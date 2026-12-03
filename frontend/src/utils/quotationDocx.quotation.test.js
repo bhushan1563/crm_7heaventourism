@@ -179,4 +179,14 @@ describe('the price list in the Word file', () => {
     const none = (await open(list([{ id: 'pkg', name: 'Package Price', costPerPerson: 25000 }], { options }))).plain;
     expect(none).not.toContain('Additional Components');
   });
+
+  it('prints Additional Pricing Details & Notes in Word when hotel options or pricing tables are used', async () => {
+    const options = [{ name: 'Option 1', hotels: [{ hotelName: 'Hotel Sunrise', city: 'Ubud' }], pricePerPerson: 30000, totalPrice: 90000 }];
+    const withNotes = await open(oldPackage({
+      options,
+      pricing: { items: [], totalCostPerPerson: 30000, grandTotal: 90000, notes: '<ul><li>Nathula pass: Rs 5,500</li></ul>' }
+    }));
+    expect(withNotes.plain).toContain('Additional Pricing Details & Notes');
+    expect(withNotes.plain).toContain('Nathula pass: Rs 5,500');
+  });
 });

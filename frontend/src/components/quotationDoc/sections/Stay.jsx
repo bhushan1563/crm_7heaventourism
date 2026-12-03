@@ -7,7 +7,7 @@ import { formatLongDate } from '../../../utils/dateHelper';
 import { addressLine } from '../../../utils/hotelStay';
 import { isDefaultOptionName } from '../../../utils/quotationOptions';
 import { RATE_LABELS, hotelTotal, optionTotal, optionUsesRates, rowNights, rowTotal as rateRowTotal, rowUnits } from '../../../utils/hotelRates';
-import { OptionPriceTable } from './Pricing';
+import { OptionPriceTable, PricingNotes } from './Pricing';
 import { fitIn, rowSizes } from '../model';
 
 const crossOrigin = API_ORIGIN ? 'anonymous' : undefined;
@@ -140,7 +140,7 @@ export const OptionBlock = ({ option, number, priced = false, table = null, quot
 const TITLE = { 'Only Hotel': 'Hotel & Accommodation', 'Events / Corporate': 'Venue & Accommodation' };
 
 /** "Accommodation": the hotels of a single offer, or each hotel option with its price. */
-export const StayPage = ({ model, quotation, numeral, id, tables, priced, hidePrices, confirmed }) => {
+export const StayPage = ({ model, quotation, numeral, id, tables, priced, hidePrices, confirmed, pricingNotes = '' }) => {
   const options = quotation.options || [];
   const hotels = quotation.packageDetails?.hotels || [];
   const roomInfo = quotation.packageDetails?.roomInfo;
@@ -151,6 +151,7 @@ export const StayPage = ({ model, quotation, numeral, id, tables, priced, hidePr
       {options.length > 0
         ? options.map((option, i) => <OptionBlock key={i} option={option} number={i + 1} priced={priced} table={priced ? tables[i] : null} quotation={quotation} />)
         : hotels.map((h, i) => <HotelCard key={i} h={h} confirmed={confirmed} hidePrices={hidePrices} />)}
+      {!hidePrices && pricingNotes && <PricingNotes notes={pricingNotes} standalone />}
     </Page>
   );
 };

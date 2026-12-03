@@ -101,4 +101,17 @@ describe('the PRICING of a hotel quotation, as on the company sheet', () => {
     // Adult: 150000 + 37500 + 3000 = Total 1,90,500; Final Price 3,81,000 for 2 Pax
     expect(within(opt2Adult).getAllByRole('cell').map((c) => c.textContent)).toEqual(['Adult', '1,50,000', '37,500', '3,000', '1,90,500', '2', '3,81,000']);
   });
+
+  it('prints Additional Pricing Details & Notes below pricing tables and on StayPage when combined with options', () => {
+    const { container } = show(hotelQuotation({ pricing: { notes: '<ul><li>Permit fee extra</li></ul>' } }));
+    const page = container.querySelector('[id$="-pricing"]');
+    expect(page).toHaveTextContent('Additional Pricing Details & Notes');
+    expect(page).toHaveTextContent('Permit fee extra');
+    cleanup();
+    const withOptions = show(hotelQuotation({
+      options: [{ name: 'Option 1', hotels: [{ hotelName: 'Taj Lake Palace', city: 'Udaipur' }] }],
+      pricing: { notes: '<ul><li>Permit fee extra</li></ul>' }
+    }));
+    expect(withOptions.container.querySelector('[id$="-stay"]')).toHaveTextContent('Permit fee extra');
+  });
 });

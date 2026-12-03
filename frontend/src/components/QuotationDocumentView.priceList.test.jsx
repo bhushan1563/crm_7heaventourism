@@ -82,4 +82,29 @@ describe('the price list of a quotation', () => {
     cleanup();
     expect(show({ ...confirmed, options: [OPTION] })).not.toHaveTextContent('Additional Components');
   });
+
+  it('prints Additional Pricing Details & Notes even when hotel options carry their own prices and there are no extra components', () => {
+    const notes = '<ul><li>Nathula pass: Rs 5,500 per car</li><li>Toy Train: Rs 1,600 per person</li></ul>';
+    const page = show(quotation([item({ id: 'pkg', name: 'Package Price', costPerPerson: 30100 }), item({ costPerPerson: 0 })], {
+      options: [OPTION],
+      pricing: { items: [], totalCostPerPerson: 30100, grandTotal: 120400, totalCostNote: 'From Rs 1,20,400', notes }
+    }));
+    expect(pricingPage(page)).not.toBeNull();
+    expect(pricingPage(page)).toHaveTextContent('Additional Pricing Details & Notes');
+    expect(pricingPage(page)).toHaveTextContent('Nathula pass: Rs 5,500 per car');
+    expect(pricingPage(page)).toHaveTextContent('Toy Train: Rs 1,600 per person');
+    expect(pricingPage(page)).not.toHaveTextContent('Additional Components');
+    expect(pricingPage(page).querySelectorAll('li')).toHaveLength(2);
+  });
+
+  it('prints Additional Pricing Details & Notes alongside Additional Components when both exist under hotel options', () => {
+    const page = show({
+      ...quotation([item({ id: 'pkg', name: 'Package Price', costPerPerson: 25000 }), item()]),
+      options: [OPTION],
+      pricing: { items: [item({ id: 'pkg', name: 'Package Price', costPerPerson: 25000 }), item()], totalCostPerPerson: 30000, grandTotal: 180000, notes: '<p>50% advance required</p>' }
+    });
+    expect(pricingPage(page)).toHaveTextContent('Additional Components');
+    expect(pricingPage(page)).toHaveTextContent('Airfare');
+    expect(pricingPage(page)).toHaveTextContent('50% advance required');
+  });
 });

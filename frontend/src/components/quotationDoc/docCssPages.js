@@ -75,7 +75,9 @@ table.qd-ptable td.gv { background: #f6e7b4; font-family: ${FONT_SERIF}; font-si
 .qd-pricelist .tot { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .qd-pricelist .chip { background: #f6e7b4; border: 1px solid ${C.goldPale}; padding: 6px 14px; font-size: 12.5px; font-weight: 700; color: ${C.navy}; }
 .qd-pricelist .gt { font-size: 12px; font-weight: 700; color: ${C.teal}; border: 1px solid ${C.teal}; padding: 5px 12px; }
-.qd-pricelist .nt { margin-top: 8px; font-size: 10.5px; color: ${C.muted}; font-style: italic; }
+.qd-pricelist .nt { margin-top: 10px; padding-top: 8px; border-top: 1px dashed ${C.rule}; font-size: 11.5px; line-height: 1.5; color: ${C.ink}; }
+.qd-pricelist .nt:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+.qd-pricelist .nt-title { font-size: 10px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: ${C.navy}; margin-bottom: 5px; }
 
 /* ---- flights ---- */
 .qd-flight { border: 1px solid ${C.rule}; background: ${C.panel}; margin: 0 0 10px; }

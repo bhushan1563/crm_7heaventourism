@@ -558,6 +558,10 @@ export const generateConfirmationDocx = async (quotation, view, confirmation, { 
       }
     }
   }
+  if (view?.showPricing && plainText(quotation.pricing?.notes || '').trim()) {
+    children.push(new d.Paragraph({ keepNext: true, spacing: { before: 120, after: 40 }, children: [run('Additional Pricing Details & Notes', { bold: true, color: BRAND })] }));
+    for (const p of htmlToParagraphs(quotation.pricing.notes)) children.push(new d.Paragraph({ spacing: { after: 30 }, children: [run(p)] }));
+  }
 
   // ---- itinerary ----
   const itinerary = quotation.itinerary || [];
@@ -671,7 +675,8 @@ export const generateQuotationDocx = async (quotation, { company = quotation?.co
   const defaults = R.roomDefaults(quotation);
   const pricing = quotation.pricing || {};
   const hasPriceItems = (pricing.items || []).length > 0;
-  const hasLegacyPricing = (pricing.items || []).length > 0 || pricing.packageCostPerPerson > 0 || pricing.airfareCostPerPerson > 0 || pricing.otherCostPerPerson > 0 || pricing.totalCostPerPerson > 0 || pricing.grandTotal > 0 || Boolean(pricing.totalCostNote);
+  const hasPricingNotes = Boolean(plainOf(pricing.notes));
+  const hasLegacyPricing = (pricing.items || []).length > 0 || pricing.packageCostPerPerson > 0 || pricing.airfareCostPerPerson > 0 || pricing.otherCostPerPerson > 0 || pricing.totalCostPerPerson > 0 || pricing.grandTotal > 0 || Boolean(pricing.totalCostNote) || hasPricingNotes;
   const flights = quotation.flightDetails || [];
   const hasFlights = Boolean(quotation.asPerFlightTicket) || flights.length > 0;
 
@@ -835,9 +840,11 @@ export const generateQuotationDocx = async (quotation, { company = quotation?.co
   }
 
   // ---- price: the pricing tables, or the price list of older quotations ----
+  const pricingNotesBlock = () => (hasPricingNotes ? [sub('Additional Pricing Details & Notes', BRAND), ...paragraphs(pricing.notes, { after: 50 })] : []);
   if (priceTables.length && !hasOptions) {
     children.push(heading('Pricing'));
     priceTables.forEach((pt, i) => children.push(sub(pt.name || `Option ${i + 1}`), ...priceTableOf(pt)));
+    children.push(...pricingNotesBlock());
   } else if (hasLegacyPricing && !hasOptions && !isLand) {
     children.push(heading('Pricing Breakdown'));
     const lines = hasPriceItems
@@ -851,13 +858,16 @@ export const generateQuotationDocx = async (quotation, { company = quotation?.co
     const headline = lineRuns(shownPriceNote(pricing), { bold: true, size: 24 });
     children.push(new d.Paragraph({ spacing: { before: 100, after: 60 }, shading: { type: d.ShadingType.CLEAR, fill: 'FDE047', color: 'auto' }, children: headline }));
     if (pricing.grandTotal > 0) children.push(new d.Paragraph({ spacing: { after: 60 }, children: [text(`${isHotelOnly ? 'Grand Total' : 'Total Package'}: ${rs(pricing.grandTotal)}`, { bold: true, color: '047857' })] }));
-    if (plainOf(pricing.notes)) children.push(new d.Paragraph({ spacing: { after: 60 }, children: [text('Note: ', { italics: true, color: '000000' }), ...lineRuns(pricing.notes, { italics: true, color: '000000' })] }));
-  } else if (hasOptions && !isLand && !priceTables.length) {
-    // With hotel options each option carries its own package price; what is typed on top of it (Airfare, Other, add-ons) is still printed.
-    const extras = priceListLines(pricing, { extrasOnly: true });
-    if (extras.length) {
-      children.push(heading('Additional Components'));
-      children.push(...extras.map((line) => new d.Paragraph({ bullet: { level: 0 }, spacing: { after: 40 }, children: [text(`${line.name}: ${rs(line.cost)} ${plainOf(line.note) || 'Per person'}${line.optional ? ` ${OPTIONAL_MARK}` : ''}`)] })));
+    children.push(...pricingNotesBlock());
+  } else if (hasOptions && !isLand) {
+    // With hotel options each option carries its own package price; extras and additional pricing remarks are still printed.
+    const extras = !priceTables.length ? priceListLines(pricing, { extrasOnly: true }) : [];
+    if (extras.length || hasPricingNotes) {
+      if (extras.length) {
+        children.push(heading('Additional Components'));
+        children.push(...extras.map((line) => new d.Paragraph({ bullet: { level: 0 }, spacing: { after: 40 }, children: [text(`${line.name}: ${rs(line.cost)} ${plainOf(line.note) || 'Per person'}${line.optional ? ` ${OPTIONAL_MARK}` : ''}`)] })));
+      }
+      children.push(...pricingNotesBlock());
     }
   }
 
