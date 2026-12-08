@@ -1,8 +1,9 @@
-import React from 'react';
-import { BookOpen, Calendar, Plus, Sparkles, Trash2 } from 'lucide-react';
+import React, { useRef } from 'react';
+import { ArrowDown, ArrowUp, BookOpen, Calendar, Plus, Sparkles, Trash2 } from 'lucide-react';
 import LazyRichTextEditor from '../LazyRichTextEditor';
 import PhotoGallery from '../PhotoGallery';
 import FormattedLine from './FormattedLine';
+import { moveItem } from '../../utils/itinerary';
 
 /**
  * Shared Day-by-Day Itinerary editor used by both QuotationBuilderPage and ConfirmationEditorPage.
@@ -25,13 +26,38 @@ export const ItineraryEditor = ({
     onChangeItinerary([...days, { dayNumber: dayStr, title: '', description: '' }]);
   };
 
+  // A key per day that travels with it, so each text box and photo gallery stays with its own day when the order changes.
+  const keys = useRef([]);
+  const nextKey = useRef(0);
+  while (keys.current.length < days.length) keys.current.push((nextKey.current += 1));
+  keys.current.length = days.length;
+  const cards = useRef(new Map());
+  // A photo upload finishes later, so updates must read the newest list.
+  const latest = useRef(days);
+  latest.current = days;
+
   const handleRemoveDay = (index) => {
+    keys.current = keys.current.filter((_, i) => i !== index);
     onChangeItinerary(days.filter((_, i) => i !== index));
   };
 
-  const handleUpdateDay = (index, field, value) => {
-    onChangeItinerary(days.map((d, i) => (i === index ? { ...d, [field]: value } : d)));
+  const handleUpdateDay = (key, field, value) => {
+    const index = keys.current.indexOf(key);
+    if (index === -1) return;
+    onChangeItinerary(latest.current.map((d, i) => (i === index ? { ...d, [field]: value } : d)));
   };
+
+  // The day numbers stay in their places; only what is planned for the day moves.
+  const handleMoveDay = (from, to) => {
+    const moved = moveItem(days, from, to);
+    if (moved === days) return;
+    const key = keys.current[from];
+    keys.current = moveItem(keys.current, from, to);
+    onChangeItinerary(moved.map((d, i) => ({ ...d, dayNumber: days[i].dayNumber })));
+    setTimeout(() => cards.current.get(key)?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' }), 0);
+  };
+
+  const dayName = (day, index) => day.dayNumber || `Day ${index + 1}`;
 
   return (
     <div className="animate-fade-in" style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
@@ -105,9 +131,12 @@ export const ItineraryEditor = ({
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-          {days.map((day, idx) => (
+          {days.map((day, idx) => {
+            const key = keys.current[idx];
+            return (
             <div
-              key={idx}
+              key={key}
+              ref={(el) => (el ? cards.current.set(key, el) : undefined)}
               style={{
                 padding: '12px',
                 borderRadius: '10px',
@@ -118,39 +147,75 @@ export const ItineraryEditor = ({
                 gap: '10px'
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
-                <div style={{ display: 'flex', gap: '8px', flex: 1 }}>
+              <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
+                <div style={{ display: 'flex', gap: '8px', flex: '1 1 260px', minWidth: 0 }}>
                   <input
                     type="text"
                     className="form-input"
-                    style={{ width: '90px', fontWeight: 700, color: 'var(--fg-0284C7)' }}
+                    style={{ width: '90px', flexShrink: 0, fontWeight: 700, color: 'var(--fg-0284C7)' }}
                     value={day.dayNumber || ''}
                     disabled={readOnly}
                     aria-label={`Day number ${idx + 1}`}
-                    onChange={(e) => handleUpdateDay(idx, 'dayNumber', e.target.value)}
+                    onChange={(e) => handleUpdateDay(key,'dayNumber', e.target.value)}
                     placeholder="Day 01"
                   />
                   <input
                     type="text"
                     className="form-input"
-                    style={{ flex: 1, fontWeight: 600 }}
+                    style={{ flex: 1, minWidth: 0, fontWeight: 600 }}
                     value={day.title || ''}
                     disabled={readOnly}
-                    aria-label={`Title for ${day.dayNumber || `Day ${idx + 1}`}`}
-                    onChange={(e) => handleUpdateDay(idx, 'title', e.target.value)}
+                    aria-label={`Title for ${dayName(day, idx)}`}
+                    onChange={(e) => handleUpdateDay(key,'title', e.target.value)}
                     placeholder="Day Title, e.g. Arrival & Local Sightseeing"
                   />
                 </div>
                 {!readOnly && (
-                  <button
-                    type="button"
-                    onClick={() => handleRemoveDay(idx)}
-                    className="btn btn-danger btn-sm btn-icon"
-                    title="Delete Day"
-                    aria-label={`Delete ${day.dayNumber || `Day ${idx + 1}`}`}
-                  >
-                    <Trash2 size={14} />
-                  </button>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginLeft: 'auto' }}>
+                    {days.length > 1 && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => handleMoveDay(idx, idx - 1)}
+                          disabled={idx === 0}
+                          className="btn btn-outline btn-sm btn-icon"
+                          title="Move up"
+                          aria-label={`Move ${dayName(day, idx)} up`}
+                        >
+                          <ArrowUp size={14} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleMoveDay(idx, idx + 1)}
+                          disabled={idx === days.length - 1}
+                          className="btn btn-outline btn-sm btn-icon"
+                          title="Move down"
+                          aria-label={`Move ${dayName(day, idx)} down`}
+                        >
+                          <ArrowDown size={14} />
+                        </button>
+                        <select
+                          className="form-select"
+                          style={{ width: '120px' }}
+                          value=""
+                          onChange={(e) => handleMoveDay(idx, Number(e.target.value))}
+                          aria-label={`Move ${dayName(day, idx)} to another day`}
+                        >
+                          <option value="" disabled>Move to…</option>
+                          {days.map((other, i) => (i === idx ? null : <option key={keys.current[i]} value={i}>{dayName(other, i)}</option>))}
+                        </select>
+                      </>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveDay(idx)}
+                      className="btn btn-danger btn-sm btn-icon"
+                      title="Delete Day"
+                      aria-label={`Delete ${dayName(day, idx)}`}
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
                 )}
               </div>
 
@@ -162,7 +227,7 @@ export const ItineraryEditor = ({
                   value={day.stay || ''}
                   maxLength={120}
                   disabled={readOnly}
-                  onChange={(e) => handleUpdateDay(idx, 'stay', e.target.value)}
+                  onChange={(e) => handleUpdateDay(key,'stay', e.target.value)}
                   placeholder="Overnight stay (optional), e.g. Ubud"
                   aria-label={`Overnight stay for ${day.dayNumber || `Day ${idx + 1}`}`}
                 />
@@ -173,7 +238,7 @@ export const ItineraryEditor = ({
                   value={day.meals || ''}
                   maxLength={120}
                   disabled={readOnly}
-                  onChange={(e) => handleUpdateDay(idx, 'meals', e.target.value)}
+                  onChange={(e) => handleUpdateDay(key,'meals', e.target.value)}
                   placeholder="Meals (optional), e.g. Breakfast, Dinner"
                   aria-label={`Meals for ${day.dayNumber || `Day ${idx + 1}`}`}
                 />
@@ -181,7 +246,7 @@ export const ItineraryEditor = ({
 
               <LazyRichTextEditor
                 value={day.description || ''}
-                onChange={(description) => handleUpdateDay(idx, 'description', description)}
+                onChange={(description) => handleUpdateDay(key,'description', description)}
                 maxLength={20000}
                 minHeight={110}
                 disabled={readOnly}
@@ -191,7 +256,7 @@ export const ItineraryEditor = ({
 
               <PhotoGallery
                 photos={day.photos || []}
-                onChange={(photos) => handleUpdateDay(idx, 'photos', photos)}
+                onChange={(photos) => handleUpdateDay(key,'photos', photos)}
                 purpose="quotation"
                 max={6}
                 readOnly={readOnly}
@@ -199,7 +264,8 @@ export const ItineraryEditor = ({
                 help="Shown with this day in the document and its PDF."
               />
             </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
