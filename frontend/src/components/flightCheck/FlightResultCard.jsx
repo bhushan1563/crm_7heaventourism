@@ -18,7 +18,11 @@ export const FlightResultCard = ({ itinerary }) => {
       <div className="fc-card-main">
         <div className="fc-card-price">
           <div className="fc-price">{formatPrice(price, currency)}</div>
-          {badges.map((b) => <span key={b} className={`fc-badge fc-badge-${b}`}>{BADGE_LABEL[b] || b}</span>)}
+          {badges.length > 0 && (
+            <div className="fc-badges">
+              {badges.map((b) => <span key={b} className={`fc-badge fc-badge-${b}`}>{BADGE_LABEL[b] || b}</span>)}
+            </div>
+          )}
         </div>
         <div className="fc-card-route">
           <div className="fc-route-times">
