@@ -1,4 +1,12 @@
 .fc-box { padding: 16px; display: flex; flex-direction: column; gap: 4px; }
+
+.fc-airport-box { position: relative; }
+.fc-airport-dropdown { position: absolute; z-index: 20; top: calc(100% + 4px); left: 0; right: 0; margin: 0; padding: 4px; list-style: none; max-height: 260px; overflow-y: auto; background: var(--surface); border: 1px solid var(--border-color); border-radius: 10px; box-shadow: var(--shadow-md); }
+.fc-airport-option { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 9px; border: 0; border-radius: 7px; background: transparent; text-align: left; cursor: pointer; font-size: 0.84rem; color: var(--text-primary); }
+.fc-airport-option.is-highlighted, .fc-airport-option:hover { background: var(--surface-2); }
+.fc-airport-code { flex: none; font-weight: 700; color: var(--primary-text); min-width: 34px; }
+.fc-airport-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-secondary); }
+.fc-airport-box .tag-input-box input { flex: 1; min-width: 100px; }
 .fc-form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
 .fc-hint { margin: 6px 0 0; font-size: 0.8rem; color: var(--text-muted); }
 

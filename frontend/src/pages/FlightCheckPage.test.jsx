@@ -17,6 +17,15 @@ import FlightCheckPage from './FlightCheckPage';
 
 const show = () => render(<MemoryRouter><FlightCheckPage /></MemoryRouter>);
 
+/** Types a city/airport search into a labelled Flight Check airport box and picks the option for `code`. */
+const pickAirport = async (label, query, code) => {
+  const input = screen.getByLabelText(label);
+  await userEvent.clear(input);
+  await userEvent.type(input, query);
+  const option = await screen.findByRole('option', { name: new RegExp(`^${code}\\b`) });
+  await userEvent.click(option);
+};
+
 const itinerary = (over = {}) => ({
   price: 5200, currency: 'INR', airlines: ['IndiGo'], stops: 0, total_duration_min: 135, section: 'top',
   segments: [{ from: { code: 'DEL', name: 'Delhi' }, to: { code: 'BOM', name: 'Mumbai' }, departure: '2026-12-20T08:00:00', arrival: '2026-12-20T10:15:00', arrival_next_day: false, duration_min: 135, aircraft: 'A320' }],
@@ -53,21 +62,28 @@ describe('access', () => {
   });
 });
 
-describe('search', () => {
-  it('validates the airport codes before calling the service', async () => {
+describe('the airport boxes', () => {
+  it('finds an airport by city name, not just its code', async () => {
     show();
-    await userEvent.type(screen.getByLabelText('From'), 'D1');
-    await userEvent.type(screen.getByLabelText('To'), 'BOM');
-    await userEvent.click(screen.getByRole('button', { name: /search flights/i }));
-    expect(screen.getByRole('alert')).toHaveTextContent(/3-letter airport codes/);
-    expect(flightCheckService.search).not.toHaveBeenCalled();
+    await userEvent.type(screen.getByLabelText('From'), 'Delhi');
+    expect(await screen.findByRole('option', { name: /^DEL\b/ })).toBeInTheDocument();
   });
 
+  it('will not submit a search until real airports are picked', async () => {
+    show();
+    await userEvent.type(screen.getByLabelText('From'), 'zzznotaplace');
+    await userEvent.click(screen.getByRole('button', { name: /search flights/i }));
+    expect(screen.getByRole('alert')).toHaveTextContent(/pick a from and to airport/i);
+    expect(flightCheckService.search).not.toHaveBeenCalled();
+  });
+});
+
+describe('search', () => {
   it('runs a search and shows the results with a verify link', async () => {
     flightCheckService.search.mockResolvedValue({ success: true, data: searchResponse() });
     show();
-    await userEvent.type(screen.getByLabelText('From'), 'DEL');
-    await userEvent.type(screen.getByLabelText('To'), 'BOM');
+    await pickAirport('From', 'Delhi', 'DEL');
+    await pickAirport('To', 'Mumbai', 'BOM');
     fireEvent.change(screen.getByLabelText('Departure date'), { target: { value: '2026-12-20' } });
     await userEvent.click(screen.getByRole('button', { name: /search flights/i }));
 
@@ -83,8 +99,8 @@ describe('search', () => {
   it('shows the message the service answers with on failure', async () => {
     flightCheckService.search.mockResolvedValue({ success: false, message: 'Flight Check is not configured yet.' });
     show();
-    await userEvent.type(screen.getByLabelText('From'), 'DEL');
-    await userEvent.type(screen.getByLabelText('To'), 'BOM');
+    await pickAirport('From', 'DEL', 'DEL');
+    await pickAirport('To', 'BOM', 'BOM');
     fireEvent.change(screen.getByLabelText('Departure date'), { target: { value: '2026-12-20' } });
     await userEvent.click(screen.getByRole('button', { name: /search flights/i }));
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Flight Check is not configured yet.'));
@@ -93,8 +109,8 @@ describe('search', () => {
   it('sends two legs for a round trip', async () => {
     flightCheckService.search.mockResolvedValue({ success: true, data: searchResponse() });
     show();
-    await userEvent.type(screen.getByLabelText('From'), 'DEL');
-    await userEvent.type(screen.getByLabelText('To'), 'BOM');
+    await pickAirport('From', 'DEL', 'DEL');
+    await pickAirport('To', 'BOM', 'BOM');
     await userEvent.selectOptions(screen.getByLabelText('Trip'), 'round-trip');
     fireEvent.change(screen.getByLabelText('Departure date'), { target: { value: '2026-12-20' } });
     fireEvent.change(screen.getByLabelText('Return date'), { target: { value: '2026-12-25' } });
@@ -104,6 +120,21 @@ describe('search', () => {
       { date: '2026-12-20', from_airport: 'DEL', to_airport: 'BOM' },
       { date: '2026-12-25', from_airport: 'BOM', to_airport: 'DEL' }
     ]);
+  });
+});
+
+describe('compare places', () => {
+  it('adds several origins and destinations as chips and compares them', async () => {
+    flightCheckService.compare.mockResolvedValue({ success: true, data: { pairs: [], ranked_by_cheapest: [], fetched_at: '2026-12-10T10:00:00Z' } });
+    show();
+    await userEvent.click(screen.getByRole('tab', { name: 'Compare places' }));
+    await pickAirport('From (one or more)', 'DEL', 'DEL');
+    await pickAirport('From (one or more)', 'BOM', 'BOM');
+    await pickAirport('To (one or more)', 'DXB', 'DXB');
+    fireEvent.change(screen.getByLabelText('Departure date'), { target: { value: '2026-12-20' } });
+    await userEvent.click(screen.getByRole('button', { name: /^compare$/i }));
+
+    await waitFor(() => expect(flightCheckService.compare).toHaveBeenCalledWith(expect.objectContaining({ origins: ['DEL', 'BOM'], destinations: ['DXB'] })));
   });
 });
 
@@ -126,8 +157,8 @@ describe('price alerts', () => {
     await userEvent.click(screen.getByRole('tab', { name: 'Price alerts' }));
     await waitFor(() => expect(screen.getByText('No price alerts yet.')).toBeInTheDocument());
 
-    await userEvent.type(screen.getByLabelText('From'), 'DEL');
-    await userEvent.type(screen.getByLabelText('To'), 'BOM');
+    await pickAirport('From', 'DEL', 'DEL');
+    await pickAirport('To', 'BOM', 'BOM');
     fireEvent.change(screen.getByLabelText('Departure date'), { target: { value: '2026-12-20' } });
     await userEvent.type(screen.getByLabelText('Alert me at or below'), '4000');
     await userEvent.click(screen.getByRole('button', { name: /create alert/i }));

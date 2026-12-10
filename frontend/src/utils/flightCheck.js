@@ -1,10 +1,6 @@
 /** Small formatting helpers shared by the Flight Check screens. Every price/time shown here is exactly what the
  * flight-check service returned - nothing here estimates or rounds a price. */
 
-export const IATA_RE = /^[A-Za-z]{3}$/;
-
-export const isValidIata = (code) => IATA_RE.test(String(code || '').trim());
-
 export const formatDuration = (minutes) => {
   if (minutes === null || minutes === undefined) return '—';
   const h = Math.floor(minutes / 60);

@@ -4,8 +4,10 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import flightCheckService from '../services/flightCheckService';
 import { getErrorMessage } from '../services/api';
-import { formatAgeSeconds, formatPrice, isValidIata } from '../utils/flightCheck';
+import { formatAgeSeconds, formatPrice } from '../utils/flightCheck';
 import FlightResultCard from '../components/flightCheck/FlightResultCard';
+import AirportInput from '../components/flightCheck/AirportInput';
+import AirportTagInput from '../components/flightCheck/AirportTagInput';
 import './itineraries.css';
 import '../components/flightCheck/flightCheck.css';
 
@@ -19,8 +21,8 @@ const TABS = [
 const todayStr = () => new Date().toISOString().slice(0, 10);
 
 const legsFrom = ({ from, to, date, returnDate, trip }) => {
-  const legs = [{ date, from_airport: from.toUpperCase(), to_airport: to.toUpperCase() }];
-  if (trip === 'round-trip') legs.push({ date: returnDate, from_airport: to.toUpperCase(), to_airport: from.toUpperCase() });
+  const legs = [{ date, from_airport: from, to_airport: to }];
+  if (trip === 'round-trip') legs.push({ date: returnDate, from_airport: to, to_airport: from });
   return legs;
 };
 
@@ -47,8 +49,8 @@ export const FlightCheckPage = () => {
 
   const runSearch = async (e) => {
     e?.preventDefault();
-    if (!isValidIata(sFrom) || !isValidIata(sTo)) { setSError('Enter real 3-letter airport codes, e.g. DEL, BOM.'); return; }
-    if (sFrom.toUpperCase() === sTo.toUpperCase()) { setSError('Origin and destination cannot be the same airport.'); return; }
+    if (!sFrom || !sTo) { setSError('Pick a from and to airport from the list.'); return; }
+    if (sFrom === sTo) { setSError('Origin and destination cannot be the same airport.'); return; }
     if (!sDate) { setSError('Pick a departure date.'); return; }
     if (sTrip === 'round-trip' && !sReturnDate) { setSError('Pick a return date.'); return; }
     setSError('');
@@ -71,8 +73,8 @@ export const FlightCheckPage = () => {
   };
 
   // --- Compare places ---
-  const [cOrigins, setCOrigins] = useState('');
-  const [cDestinations, setCDestinations] = useState('');
+  const [cOrigins, setCOrigins] = useState([]);
+  const [cDestinations, setCDestinations] = useState([]);
   const [cDate, setCDate] = useState(todayStr());
   const [cLoading, setCLoading] = useState(false);
   const [cError, setCError] = useState('');
@@ -80,16 +82,14 @@ export const FlightCheckPage = () => {
 
   const runCompare = async (e) => {
     e?.preventDefault();
-    const origins = cOrigins.split(',').map((s) => s.trim().toUpperCase()).filter(Boolean);
-    const destinations = cDestinations.split(',').map((s) => s.trim().toUpperCase()).filter(Boolean);
-    if (!origins.length || !origins.every(isValidIata)) { setCError('Enter one or more 3-letter origin codes, separated by commas.'); return; }
-    if (!destinations.length || !destinations.every(isValidIata)) { setCError('Enter one or more 3-letter destination codes, separated by commas.'); return; }
+    if (!cOrigins.length) { setCError('Add one or more origin airports.'); return; }
+    if (!cDestinations.length) { setCError('Add one or more destination airports.'); return; }
     if (!cDate) { setCError('Pick a departure date.'); return; }
     setCError('');
     setCLoading(true);
     setCResult(null);
     try {
-      const res = await flightCheckService.compare({ origins, destinations, date: cDate, trip: 'one-way' });
+      const res = await flightCheckService.compare({ origins: cOrigins, destinations: cDestinations, date: cDate, trip: 'one-way' });
       if (res.success) setCResult(res.data);
       else setCError(res.message || 'The comparison could not be completed.');
     } catch (err) {
@@ -110,13 +110,13 @@ export const FlightCheckPage = () => {
 
   const runCalendar = async (e) => {
     e?.preventDefault();
-    if (!isValidIata(kFrom) || !isValidIata(kTo)) { setKError('Enter real 3-letter airport codes, e.g. DEL, BOM.'); return; }
+    if (!kFrom || !kTo) { setKError('Pick a from and to airport from the list.'); return; }
     if (!kStart || !kEnd) { setKError('Pick a start and end date (up to 31 days).'); return; }
     setKError('');
     setKLoading(true);
     setKResult(null);
     try {
-      const res = await flightCheckService.calendar({ from_airport: kFrom.toUpperCase(), to_airport: kTo.toUpperCase(), start_date: kStart, end_date: kEnd });
+      const res = await flightCheckService.calendar({ from_airport: kFrom, to_airport: kTo, start_date: kStart, end_date: kEnd });
       if (res.success) setKResult(res.data);
       else setKError(res.message || 'The date search could not be completed.');
     } catch (err) {
@@ -155,14 +155,14 @@ export const FlightCheckPage = () => {
 
   const createAlert = async (e) => {
     e?.preventDefault();
-    if (!isValidIata(aFrom) || !isValidIata(aTo)) { setAError('Enter real 3-letter airport codes, e.g. DEL, BOM.'); return; }
+    if (!aFrom || !aTo) { setAError('Pick a from and to airport from the list.'); return; }
     if (!aDate) { setAError('Pick a departure date.'); return; }
     const target = Number(aTarget);
     if (!target || target <= 0) { setAError('Enter the price to alert at.'); return; }
     setAError('');
     setACreating(true);
     try {
-      const res = await flightCheckService.createAlert({ from_airport: aFrom.toUpperCase(), to_airport: aTo.toUpperCase(), depart_date: aDate, target_price: target });
+      const res = await flightCheckService.createAlert({ from_airport: aFrom, to_airport: aTo, depart_date: aDate, target_price: target });
       if (res.success) {
         showToast('Price alert created.', 'success');
         setAFrom(''); setATo(''); setATarget('');
@@ -221,11 +221,11 @@ export const FlightCheckPage = () => {
             <div className="fc-form-grid">
               <div>
                 <label className="form-label" htmlFor="fc-s-from">From</label>
-                <input id="fc-s-from" className="form-input" value={sFrom} onChange={(e) => setSFrom(e.target.value)} placeholder="DEL" maxLength={3} disabled={sLoading || !canCreate} autoComplete="off" />
+                <AirportInput id="fc-s-from" value={sFrom} onChange={setSFrom} placeholder="City or airport, e.g. Delhi" disabled={sLoading || !canCreate} />
               </div>
               <div>
                 <label className="form-label" htmlFor="fc-s-to">To</label>
-                <input id="fc-s-to" className="form-input" value={sTo} onChange={(e) => setSTo(e.target.value)} placeholder="BOM" maxLength={3} disabled={sLoading || !canCreate} autoComplete="off" />
+                <AirportInput id="fc-s-to" value={sTo} onChange={setSTo} placeholder="City or airport, e.g. Mumbai" disabled={sLoading || !canCreate} />
               </div>
               <div>
                 <label className="form-label" htmlFor="fc-s-trip">Trip</label>
@@ -294,12 +294,12 @@ export const FlightCheckPage = () => {
           <form className="glass-panel fc-box" onSubmit={runCompare} noValidate>
             <div className="fc-form-grid">
               <div>
-                <label className="form-label" htmlFor="fc-c-origins">From (comma-separated)</label>
-                <input id="fc-c-origins" className="form-input" value={cOrigins} onChange={(e) => setCOrigins(e.target.value)} placeholder="DEL, BOM" disabled={cLoading || !canCreate} />
+                <label className="form-label" htmlFor="fc-c-origins">From (one or more)</label>
+                <AirportTagInput id="fc-c-origins" codes={cOrigins} onChange={setCOrigins} placeholder="Add a city or airport…" disabled={cLoading || !canCreate} />
               </div>
               <div>
-                <label className="form-label" htmlFor="fc-c-destinations">To (comma-separated)</label>
-                <input id="fc-c-destinations" className="form-input" value={cDestinations} onChange={(e) => setCDestinations(e.target.value)} placeholder="DXB, SIN" disabled={cLoading || !canCreate} />
+                <label className="form-label" htmlFor="fc-c-destinations">To (one or more)</label>
+                <AirportTagInput id="fc-c-destinations" codes={cDestinations} onChange={setCDestinations} placeholder="Add a city or airport…" disabled={cLoading || !canCreate} />
               </div>
               <div>
                 <label className="form-label" htmlFor="fc-c-date">Departure date</label>
@@ -338,11 +338,11 @@ export const FlightCheckPage = () => {
             <div className="fc-form-grid">
               <div>
                 <label className="form-label" htmlFor="fc-k-from">From</label>
-                <input id="fc-k-from" className="form-input" value={kFrom} onChange={(e) => setKFrom(e.target.value)} placeholder="DEL" maxLength={3} disabled={kLoading || !canCreate} />
+                <AirportInput id="fc-k-from" value={kFrom} onChange={setKFrom} placeholder="City or airport, e.g. Delhi" disabled={kLoading || !canCreate} />
               </div>
               <div>
                 <label className="form-label" htmlFor="fc-k-to">To</label>
-                <input id="fc-k-to" className="form-input" value={kTo} onChange={(e) => setKTo(e.target.value)} placeholder="BOM" maxLength={3} disabled={kLoading || !canCreate} />
+                <AirportInput id="fc-k-to" value={kTo} onChange={setKTo} placeholder="City or airport, e.g. Mumbai" disabled={kLoading || !canCreate} />
               </div>
               <div>
                 <label className="form-label" htmlFor="fc-k-start">From date</label>
@@ -379,11 +379,11 @@ export const FlightCheckPage = () => {
               <div className="fc-form-grid">
                 <div>
                   <label className="form-label" htmlFor="fc-a-from">From</label>
-                  <input id="fc-a-from" className="form-input" value={aFrom} onChange={(e) => setAFrom(e.target.value)} placeholder="DEL" maxLength={3} disabled={aCreating} />
+                  <AirportInput id="fc-a-from" value={aFrom} onChange={setAFrom} placeholder="City or airport, e.g. Delhi" disabled={aCreating} />
                 </div>
                 <div>
                   <label className="form-label" htmlFor="fc-a-to">To</label>
-                  <input id="fc-a-to" className="form-input" value={aTo} onChange={(e) => setATo(e.target.value)} placeholder="BOM" maxLength={3} disabled={aCreating} />
+                  <AirportInput id="fc-a-to" value={aTo} onChange={setATo} placeholder="City or airport, e.g. Mumbai" disabled={aCreating} />
                 </div>
                 <div>
                   <label className="form-label" htmlFor="fc-a-date">Departure date</label>
