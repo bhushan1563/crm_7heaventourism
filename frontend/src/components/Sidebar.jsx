@@ -16,6 +16,7 @@ import {
   CheckCircle2,
   Contact,
   Stamp,
+  Plane,
   X
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -47,7 +48,8 @@ export const Sidebar = ({ isCollapsed, isMobile = false, isOpen = false, onClose
         { to: '/calendar', label: 'Travel Calendar', icon: CalendarDays },
         { to: '/hotels', label: 'Hotels', icon: Hotel },
         { to: '/visas', label: 'Visas', icon: Stamp },
-        { to: '/itineraries', label: 'Itineraries', icon: Route }
+        { to: '/itineraries', label: 'Itineraries', icon: Route },
+        { to: '/flight-check', label: 'Flight Check', icon: Plane }
       ]
     },
     {

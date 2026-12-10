@@ -34,6 +34,7 @@ const ProfilePage = lazyWithReload(() => import('./pages/ProfilePage'));
 const RightsPage = lazyWithReload(() => import('./pages/RightsPage'));
 const MasterTextPage = lazyWithReload(() => import('./pages/MasterTextPage'));
 const MobileScannerPage = lazyWithReload(() => import('./pages/MobileScannerPage'));
+const FlightCheckPage = lazyWithReload(() => import('./pages/FlightCheckPage'));
 const NotFoundPage = lazyWithReload(() => import('./pages/NotFoundPage'));
 
 export function App() {
@@ -79,6 +80,7 @@ export function App() {
                     <Route path="/notes-policies" element={<MasterTextPage />} />
                     <Route path="/profile" element={<ProfilePage />} />
                     <Route path="/scanner" element={<MobileScannerPage />} />
+                    <Route path="/flight-check" element={<FlightCheckPage />} />
                     <Route path="*" element={<NotFoundPage />} />
                   </Route>
                 </Route>

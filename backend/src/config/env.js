@@ -61,6 +61,10 @@ export const config = {
   mediaUserDailyMb: int(process.env.MEDIA_USER_DAILY_MB, 100),
   // Local development and automated tests only (never in production): lets the hotel finder read pretend sites on this computer.
   finderAllowPrivate: !isProduction && process.env.FINDER_ALLOW_PRIVATE === '1',
+  // Base URL of the separate Python flight-check service (see flight-service/README.md). Unset = the Flight
+  // Check feature answers "not configured" instead of failing; nothing else in the app depends on it.
+  flightServiceUrl: (process.env.FLIGHT_SERVICE_URL || '').replace(/\/+$/, ''),
+  flightServiceTimeoutMs: int(process.env.FLIGHT_SERVICE_TIMEOUT_MS, 20000),
   // Optional first-run bootstrap: creates this Admin only when the users collection is empty.
   adminEmail: (process.env.ADMIN_EMAIL || '').trim().toLowerCase(),
   adminPassword: process.env.ADMIN_PASSWORD || ''

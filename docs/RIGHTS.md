@@ -42,6 +42,7 @@ These apply to a module until someone saves something for it on the Rights scree
 | `rights` | everything | read | read | read |
 | `scanner` | everything | read | read | read |
 | `reports` | everything | read | read | read |
+| `flight_check` | everything | create, read | create, read | read |
 <!-- rights-table:end -->
 
 This table is generated from the code. A test (`backend/test/rights-doc.test.js`) fails if it goes out of date; regenerate it with `defaultRightsTable()` from `backend/src/config/rights.js`.

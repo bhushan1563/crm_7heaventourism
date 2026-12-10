@@ -14,7 +14,8 @@ export const RIGHT_MODULES = [
   'users',
   'rights',
   'scanner',
-  'reports'
+  'reports',
+  'flight_check'
 ];
 
 const flagsFrom = (enabled = []) => Object.fromEntries(RIGHT_FLAGS.map((flag) => [flag, enabled.includes(flag)]));
@@ -27,7 +28,9 @@ const ROLE_DEFAULTS = {
   visas: { Sales: TEAM_EDITOR, Ops: TEAM_EDITOR },
   itineraries: { Sales: [...TEAM_EDITOR, 'canDownload'], Ops: [...TEAM_EDITOR, 'canDownload'] },
   // Booking confirmations are cancelled, never deleted, so nobody but an Admin ever needs canDelete.
-  confirmations: { Sales: [...TEAM_EDITOR, 'canDownload'], Ops: [...TEAM_EDITOR, 'canDownload'] }
+  confirmations: { Sales: [...TEAM_EDITOR, 'canDownload'], Ops: [...TEAM_EDITOR, 'canDownload'] },
+  // Searching flights and saving a price alert on one's own account - not team-shared data, so no canEditOthers.
+  flight_check: { Sales: ['canRead', 'canCreate'], Ops: ['canRead', 'canCreate'] }
 };
 
 /** Rights a role gets for a module when nothing has been stored for it. Never grants delete to anyone but Admin. */

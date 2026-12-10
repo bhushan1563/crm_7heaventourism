@@ -30,6 +30,7 @@ import confirmationRoutes from './routes/confirmationRoutes.js';
 import calendarRoutes from './routes/calendarRoutes.js';
 import clientRoutes from './routes/clientRoutes.js';
 import masterTextRoutes from './routes/masterTextRoutes.js';
+import flightCheckRoutes from './routes/flightCheckRoutes.js';
 import { serveMedia } from './controllers/mediaController.js';
 import { serveFinderImage } from './controllers/hotelFinderController.js';
 
@@ -150,6 +151,7 @@ app.use('/api/confirmations', confirmationRoutes);
 app.use('/api/calendar', calendarRoutes);
 app.use('/api/clients', clientRoutes);
 app.use('/api/master-text', masterTextRoutes);
+app.use('/api/flight-check', flightCheckRoutes);
 app.use('/api', apiNotFound);
 
 // Serve the built frontend when it exists (monorepo single-server deployment).

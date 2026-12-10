@@ -23,7 +23,8 @@ const ROUTERS = {
   confirmations: () => import('../src/routes/confirmationRoutes.js'),
   masterText: () => import('../src/routes/masterTextRoutes.js'),
   calendar: () => import('../src/routes/calendarRoutes.js'),
-  clients: () => import('../src/routes/clientRoutes.js')
+  clients: () => import('../src/routes/clientRoutes.js'),
+  flightCheck: () => import('../src/routes/flightCheckRoutes.js')
 };
 
 // Routes without a rights tag, and why that is right.
@@ -37,7 +38,8 @@ const NO_RIGHTS_TAG = {
   'calendar GET /': 'reads three modules: each source of events is left out unless the person may read it (see calendar.test.js)',
   'calendar POST /manual': 'any logged-in user may add a manual calendar entry',
   'calendar DELETE /manual/:id': 'any logged-in user may delete their own manual calendar entry',
-  'media POST /': 'guarded by requireMediaRights: what the photo is for decides the module, and it runs before the file is read (see media.test.js)'
+  'media POST /': 'guarded by requireMediaRights: what the photo is for decides the module, and it runs before the file is read (see media.test.js)',
+  'flightCheck DELETE /alerts/:id': "any signed-in user may delete their own price alert; the flight-check service only deletes it when the id belongs to the caller's own user id"
 };
 
 // What each kind of request needs. Anything outside this table is a deliberate exception that has to be written down here.
@@ -90,7 +92,7 @@ test('every business route is guarded by a right, and the exceptions are written
 });
 
 test('every right names a real module and a real action, in the module the router belongs to', async () => {
-  const ownModule = { guests: 'guest_list', suppliers: 'supplier_list', quotations: 'quotations', users: 'users', rights: 'rights', scanner: 'scanner', itineraries: 'itineraries', hotels: 'hotels', visas: 'visas', confirmations: 'confirmations', clients: 'guest_list' };
+  const ownModule = { guests: 'guest_list', suppliers: 'supplier_list', quotations: 'quotations', users: 'users', rights: 'rights', scanner: 'scanner', itineraries: 'itineraries', hotels: 'hotels', visas: 'visas', confirmations: 'confirmations', clients: 'guest_list', flightCheck: 'flight_check' };
   for (const row of await routesOf()) {
     for (const { moduleName, action } of row.rights) {
       assert.ok(RIGHT_MODULES.includes(moduleName), `${row.key}: "${moduleName}" is not a rights module`);

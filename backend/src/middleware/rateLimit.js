@@ -79,6 +79,14 @@ export const finderLimiter = limiter({
   keyGenerator: (req) => (req.user?._id ? `user:${req.user._id}` : ipKeyGenerator(req.ip))
 });
 
+/** The flight-check service already paces its own calls to Google; this just stops one account from hammering it. */
+export const flightCheckLimiter = limiter({
+  windowMs: 60 * 1000,
+  limit: 20,
+  message: 'Too many flight searches in a short time. Please wait a minute and try again.',
+  keyGenerator: (req) => (req.user?._id ? `user:${req.user._id}` : ipKeyGenerator(req.ip))
+});
+
 export const mediaServeLimiter = limiter({
   windowMs: 60 * 1000,
   limit: 600,

@@ -71,7 +71,8 @@ export const RIGHTS_MODULES = [
     { value: 'reports', label: 'Reports & Dashboard' },
     { value: 'users', label: 'User Management' },
     { value: 'rights', label: 'Rights & Security' },
-    { value: 'scanner', label: 'Mobile Scanner (OCR)' }
+    { value: 'scanner', label: 'Mobile Scanner (OCR)' },
+    { value: 'flight_check', label: 'Flight Check' }
 ];
 
 

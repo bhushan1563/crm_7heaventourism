@@ -1,0 +1,141 @@
+import React from 'react';
+import { MemoryRouter } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+
+const h = vi.hoisted(() => ({ showToast: vi.fn(), perms: { canRead: true, canCreate: true } }));
+vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ can: (m, a) => (a === 'canCreate' ? h.perms.canCreate : h.perms.canRead) }) }));
+vi.mock('../context/ToastContext', () => ({ useToast: () => ({ showToast: h.showToast }) }));
+vi.mock('../services/api', () => ({ getErrorMessage: (e, fallback) => e?.message || fallback, default: {} }));
+vi.mock('../services/flightCheckService', () => ({
+  default: { search: vi.fn(), compare: vi.fn(), calendar: vi.fn(), listAlerts: vi.fn(), createAlert: vi.fn(), removeAlert: vi.fn() }
+}));
+
+import flightCheckService from '../services/flightCheckService';
+import FlightCheckPage from './FlightCheckPage';
+
+const show = () => render(<MemoryRouter><FlightCheckPage /></MemoryRouter>);
+
+const itinerary = (over = {}) => ({
+  price: 5200, currency: 'INR', airlines: ['IndiGo'], stops: 0, total_duration_min: 135, section: 'top',
+  segments: [{ from: { code: 'DEL', name: 'Delhi' }, to: { code: 'BOM', name: 'Mumbai' }, departure: '2026-12-20T08:00:00', arrival: '2026-12-20T10:15:00', arrival_next_day: false, duration_min: 135, aircraft: 'A320' }],
+  co2_grams: 90000, co2_typical_grams: 95000, fetched_at: '2026-12-10T10:00:00Z', verify_url: 'https://www.google.com/travel/flights?x=1', badges: ['cheapest', 'nonstop'],
+  ...over
+});
+
+const searchResponse = (over = {}) => ({
+  itineraries: [itinerary()], count: 1, cheapest: itinerary(), fastest: itinerary(), cheapest_nonstop: itinerary(), nonstop_vs_connecting: null,
+  cached: false, cache_age_seconds: null, fetched_at: '2026-12-10T10:00:00Z', verify_url: 'https://www.google.com/travel/flights?x=1', ...over
+});
+
+beforeEach(() => {
+  for (const fn of Object.values(flightCheckService)) fn.mockReset();
+  h.showToast.mockReset();
+  h.perms.canRead = true;
+  h.perms.canCreate = true;
+  flightCheckService.listAlerts.mockResolvedValue({ success: true, data: { alerts: [] } });
+});
+afterEach(cleanup);
+
+describe('access', () => {
+  it('is locked end to end for someone without read access', () => {
+    h.perms.canRead = false;
+    show();
+    expect(screen.getByText(/do not have permission to use Flight Check/)).toBeInTheDocument();
+  });
+
+  it('lets a read-only user see alerts but not search', async () => {
+    h.perms.canCreate = false;
+    show();
+    expect(screen.getByText(/searching requires permission from an administrator/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /search flights/i })).toBeDisabled();
+  });
+});
+
+describe('search', () => {
+  it('validates the airport codes before calling the service', async () => {
+    show();
+    await userEvent.type(screen.getByLabelText('From'), 'D1');
+    await userEvent.type(screen.getByLabelText('To'), 'BOM');
+    await userEvent.click(screen.getByRole('button', { name: /search flights/i }));
+    expect(screen.getByRole('alert')).toHaveTextContent(/3-letter airport codes/);
+    expect(flightCheckService.search).not.toHaveBeenCalled();
+  });
+
+  it('runs a search and shows the results with a verify link', async () => {
+    flightCheckService.search.mockResolvedValue({ success: true, data: searchResponse() });
+    show();
+    await userEvent.type(screen.getByLabelText('From'), 'DEL');
+    await userEvent.type(screen.getByLabelText('To'), 'BOM');
+    fireEvent.change(screen.getByLabelText('Departure date'), { target: { value: '2026-12-20' } });
+    await userEvent.click(screen.getByRole('button', { name: /search flights/i }));
+
+    await waitFor(() => expect(screen.getByText(/1 flight found/)).toBeInTheDocument());
+    expect(flightCheckService.search).toHaveBeenCalledWith(expect.objectContaining({
+      trip: 'one-way', legs: [{ date: '2026-12-20', from_airport: 'DEL', to_airport: 'BOM' }]
+    }));
+    expect(screen.getByText('INR 5,200')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /details/i }));
+    expect(screen.getByRole('link', { name: /verify current price/i })).toHaveAttribute('href', 'https://www.google.com/travel/flights?x=1');
+  });
+
+  it('shows the message the service answers with on failure', async () => {
+    flightCheckService.search.mockResolvedValue({ success: false, message: 'Flight Check is not configured yet.' });
+    show();
+    await userEvent.type(screen.getByLabelText('From'), 'DEL');
+    await userEvent.type(screen.getByLabelText('To'), 'BOM');
+    fireEvent.change(screen.getByLabelText('Departure date'), { target: { value: '2026-12-20' } });
+    await userEvent.click(screen.getByRole('button', { name: /search flights/i }));
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Flight Check is not configured yet.'));
+  });
+
+  it('sends two legs for a round trip', async () => {
+    flightCheckService.search.mockResolvedValue({ success: true, data: searchResponse() });
+    show();
+    await userEvent.type(screen.getByLabelText('From'), 'DEL');
+    await userEvent.type(screen.getByLabelText('To'), 'BOM');
+    await userEvent.selectOptions(screen.getByLabelText('Trip'), 'round-trip');
+    fireEvent.change(screen.getByLabelText('Departure date'), { target: { value: '2026-12-20' } });
+    fireEvent.change(screen.getByLabelText('Return date'), { target: { value: '2026-12-25' } });
+    await userEvent.click(screen.getByRole('button', { name: /search flights/i }));
+    await waitFor(() => expect(flightCheckService.search).toHaveBeenCalled());
+    expect(flightCheckService.search.mock.calls[0][0].legs).toEqual([
+      { date: '2026-12-20', from_airport: 'DEL', to_airport: 'BOM' },
+      { date: '2026-12-25', from_airport: 'BOM', to_airport: 'DEL' }
+    ]);
+  });
+});
+
+describe('price alerts', () => {
+  it('loads the signed-in user\'s alerts when the tab is opened', async () => {
+    flightCheckService.listAlerts.mockResolvedValue({ success: true, data: { alerts: [{ id: 'a1', from_airport: 'DEL', to_airport: 'BOM', depart_date: '2026-12-20', currency: 'INR', target_price: 4000, last_price: null }] } });
+    show();
+    await userEvent.click(screen.getByRole('tab', { name: 'Price alerts' }));
+    await waitFor(() => expect(screen.getByText(/DEL → BOM/)).toBeInTheDocument());
+  });
+
+  it('creates an alert and then removes it', async () => {
+    flightCheckService.createAlert.mockResolvedValue({ success: true, data: { id: 'a1' } });
+    flightCheckService.listAlerts
+      .mockResolvedValueOnce({ success: true, data: { alerts: [] } })
+      .mockResolvedValueOnce({ success: true, data: { alerts: [{ id: 'a1', from_airport: 'DEL', to_airport: 'BOM', depart_date: '2026-12-20', currency: 'INR', target_price: 4000 }] } });
+    flightCheckService.removeAlert.mockResolvedValue({ success: true });
+
+    show();
+    await userEvent.click(screen.getByRole('tab', { name: 'Price alerts' }));
+    await waitFor(() => expect(screen.getByText('No price alerts yet.')).toBeInTheDocument());
+
+    await userEvent.type(screen.getByLabelText('From'), 'DEL');
+    await userEvent.type(screen.getByLabelText('To'), 'BOM');
+    fireEvent.change(screen.getByLabelText('Departure date'), { target: { value: '2026-12-20' } });
+    await userEvent.type(screen.getByLabelText('Alert me at or below'), '4000');
+    await userEvent.click(screen.getByRole('button', { name: /create alert/i }));
+
+    await waitFor(() => expect(screen.getByText(/DEL → BOM/)).toBeInTheDocument());
+    expect(flightCheckService.createAlert).toHaveBeenCalledWith(expect.objectContaining({ from_airport: 'DEL', to_airport: 'BOM', depart_date: '2026-12-20', target_price: 4000 }));
+
+    await userEvent.click(screen.getByRole('button', { name: /remove/i }));
+    await waitFor(() => expect(flightCheckService.removeAlert).toHaveBeenCalledWith('a1'));
+  });
+});
