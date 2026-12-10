@@ -115,10 +115,12 @@ See `/docs` for full request/response schemas (generated from the Pydantic model
   history and alerts always live in SQLite, so they survive even without Redis). TTL 3h for search, 6h for
   calendar scans (`SEARCH_CACHE_TTL_SECONDS` / `CALENDAR_CACHE_TTL_SECONDS`).
 - **Rate limiting**: a global semaphore + minimum gap between requests to Google
-  (`FLIGHTS_MAX_CONCURRENCY`, `FLIGHTS_RATE_LIMIT_SECONDS`, with jitter for compare/calendar/alert batch jobs),
-  and a separate per-caller-IP limit on this service's own API (also `FLIGHTS_RATE_LIMIT_SECONDS`) - see
-  `app/ratelimit.py`. The per-IP limiter is in-memory and per-process; running several worker processes behind
-  a load balancer needs a shared store (e.g. Redis) instead, which this does not implement.
+  (`FLIGHTS_MAX_CONCURRENCY`, `FLIGHTS_RATE_LIMIT_SECONDS`, with jitter for compare/calendar/alert batch jobs) -
+  see `app/ratelimit.py`. There is no separate per-caller limit on this service's own API: this service is only
+  ever reached through the CRM backend's own proxy, so every caller would share one source IP and a per-IP
+  limit would become a single global gate across the whole CRM instead of a per-caller one. The backend's own
+  `flightCheckLimiter` (`backend/src/middleware/rateLimit.js`) rate-limits per signed-in user/IP instead, at
+  the layer that can actually see who is asking.
 - **Retries & blocks**: 2 retries with exponential backoff on a network error or a blocked/consent page; a
   consent page is retried once with a `CONSENT=YES+...` cookie set directly on the HTTP client, then the next
   proxy from `PROXY_LIST` (optional - the service works without any proxy) is tried.
@@ -145,8 +147,8 @@ See `/docs` for full request/response schemas (generated from the Pydantic model
   one-stop real itinerary while building this - see `tests/test_parser.py`), not a value computed from the
   segment timestamps: those are each in local airport time, so a naive subtraction across a layover in a
   different timezone would be wrong.
-- The per-IP rate limiter and the `/health` state are in-memory, so they reset on restart and do not share
-  state across multiple worker processes - fine for the single small instance this is designed to run as.
+- The `/health` state is in-memory, so it resets on restart and does not share state across multiple worker
+  processes - fine for the single small instance this is designed to run as.
 
 ## Deploying alongside the CRM
 

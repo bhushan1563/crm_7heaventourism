@@ -1,16 +1,17 @@
-"""Two independent limits:
- - GlobalThrottle: how fast *we* hit Google (global concurrency + a minimum gap between requests, with optional
-   jitter for batch jobs like compare/matrix/calendar).
- - PerIpLimiter: how often *a caller of this service* may ask it to do work (simple in-memory, single-process;
-   a multi-process deployment would need a shared store instead - noted in the README).
+"""GlobalThrottle: how fast *we* hit Google (global concurrency + a minimum gap between requests, with optional
+jitter for batch jobs like compare/matrix/calendar).
+
+There used to also be a PerIpLimiter here, meant to cap how often *a caller of this service* may ask it to do
+work. It keyed on the TCP source IP of the request - fine if this service were reachable directly, but it is
+only ever reached through the CRM backend's own proxy (127.0.0.1), so every caller shared one IP and the limit
+became a single global gate across the whole CRM instead of a per-caller one. The backend's own
+`flightCheckLimiter` (backend/src/middleware/rateLimit.js) already rate-limits per signed-in user/IP at the
+layer that can actually see who is asking, so the redundant and miscalibrated one here was removed.
 """
 
 import asyncio
 import random
 import time
-from collections import defaultdict
-
-from fastapi import HTTPException, Request
 
 from .config import settings
 
@@ -53,25 +54,3 @@ class _ThrottleSlot:
 
 
 throttle = GlobalThrottle(settings.max_concurrency, settings.rate_limit_seconds)
-
-
-class PerIpLimiter:
-    def __init__(self, min_gap_seconds: float):
-        self._min_gap = min_gap_seconds
-        self._last_call: dict[str, float] = defaultdict(float)
-
-    def check(self, request: Request):
-        ip = request.client.host if request.client else "unknown"
-        now = time.monotonic()
-        wait = self._last_call[ip] + self._min_gap - now
-        if wait > 0:
-            raise HTTPException(status_code=429, detail=f"Too many requests. Please wait {wait:.1f}s and try again.")
-        self._last_call[ip] = now
-
-
-per_ip_limiter = PerIpLimiter(settings.rate_limit_seconds)
-
-
-def rate_limited(request: Request):
-    """FastAPI dependency: `Depends(rate_limited)`."""
-    per_ip_limiter.check(request)
