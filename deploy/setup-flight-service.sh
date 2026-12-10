@@ -30,20 +30,31 @@ warn() { printf '%s warn%s %s\n' "$c_yellow" "$c_off" "$*" >&2; }
 [ -d "$APP_DIR/flight-service" ] || { echo "flight-service/ not found under $APP_DIR - is this the right checkout?" >&2; exit 1; }
 id "$APP_USER" >/dev/null 2>&1 || { echo "User '$APP_USER' does not exist yet - run deploy/setup-vps.sh first." >&2; exit 1; }
 
+# The repo is owned by $APP_USER; git (run here as root) otherwise refuses it as "dubious ownership".
+git config --global --add safe.directory "$APP_DIR" 2>/dev/null || true
+
 # Run a command line as the app user, from flight-service/ (same pattern as deploy/setup-vps.sh's as_app()).
 as_app() { runuser -l "$APP_USER" -c "cd '$APP_DIR/flight-service' && $*"; }
 
 say "Python runtime"
-if ! command -v python3 >/dev/null 2>&1 || ! python3 -m venv --help >/dev/null 2>&1; then
-  apt-get update -y && apt-get install -y python3 python3-venv python3-pip
-fi
+apt-get update -y
+apt-get install -y python3 python3-pip
+# The venv module ships separately from python3 itself, under a name tied to the exact version (e.g.
+# python3.14-venv on newer Ubuntu) - try both the generic and version-pinned package; either may 404 harmlessly.
+apt-get install -y python3-venv || true
+PYMINOR="$(python3 -c 'import sys; print(sys.version_info[1])')"
+apt-get install -y "python3.${PYMINOR}-venv" || true
 PYVER="$(python3 -c 'import sys; print(f"{sys.version_info[0]}.{sys.version_info[1]}")')"
 ok "python3 $PYVER"
 python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)' \
   || warn "flight-service expects Python 3.11+; found $PYVER. It may still work, but this is untested."
 
 say "Virtual environment and dependencies"
-[ -d "$APP_DIR/flight-service/.venv" ] || as_app "python3 -m venv .venv"
+# A previous failed attempt can leave a half-built .venv (present, but without a working pip) - rebuild it then.
+if [ ! -x "$APP_DIR/flight-service/.venv/bin/pip" ]; then
+  rm -rf "$APP_DIR/flight-service/.venv"
+  as_app "python3 -m venv .venv"
+fi
 as_app ".venv/bin/pip install -q --upgrade pip"
 as_app ".venv/bin/pip install -q -r requirements.txt"
 ok "dependencies installed into flight-service/.venv"
