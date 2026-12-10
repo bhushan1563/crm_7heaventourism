@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import flightCheckService from '../services/flightCheckService';
 import { getErrorMessage } from '../services/api';
-import { calendarRangeError, dateRangeError, formatAgeSeconds, formatPrice, maxDateStr } from '../utils/flightCheck';
+import { calendarRangeError, dateRangeError, formatAgeSeconds, formatPrice, maxDateStr, todayStr } from '../utils/flightCheck';
 import FlightResultCard from '../components/flightCheck/FlightResultCard';
 import AirportInput from '../components/flightCheck/AirportInput';
 import AirportTagInput from '../components/flightCheck/AirportTagInput';
@@ -18,7 +18,6 @@ const TABS = [
   { key: 'alerts', label: 'Price alerts' }
 ];
 
-const todayStr = () => new Date().toISOString().slice(0, 10);
 
 const legsFrom = ({ from, to, date, returnDate, trip }) => {
   const legs = [{ date, from_airport: from, to_airport: to }];

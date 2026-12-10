@@ -41,9 +41,20 @@ export const stopsLabel = (stops) => (stops === 0 ? 'Nonstop' : stops === 1 ? '1
 export const MAX_DAYS_AHEAD = 330;
 export const MAX_CALENDAR_DAYS = 31;
 
+/** Today, in the browser's own local calendar (not UTC) as YYYY-MM-DD. `Date#toISOString` always reports UTC, so
+ * using it directly here would show yesterday's date for part of the day in every timezone ahead of UTC (e.g.
+ * for the first 5.5 hours of the day in India) - both as the date inputs' own default/min and as the cutoff
+ * "today" compared against below. */
+export const todayStr = () => {
+  const d = new Date();
+  d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+  return d.toISOString().slice(0, 10);
+};
+
 /** Today + MAX_DAYS_AHEAD, as YYYY-MM-DD - for the date inputs' own `max` attribute. */
 export const maxDateStr = () => {
   const d = new Date();
+  d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
   d.setDate(d.getDate() + MAX_DAYS_AHEAD);
   return d.toISOString().slice(0, 10);
 };
@@ -58,7 +69,7 @@ const toDate = (s) => {
 export const dateRangeError = (dateStr, label = 'The date') => {
   const d = toDate(dateStr);
   if (!d) return `${label} must be a real date.`;
-  const today = toDate(new Date().toISOString().slice(0, 10));
+  const today = toDate(todayStr());
   const days = Math.round((d - today) / 86400000);
   if (days < 0) return `${label} is in the past.`;
   if (days > MAX_DAYS_AHEAD) return `${label} is more than ${MAX_DAYS_AHEAD} days ahead.`;
