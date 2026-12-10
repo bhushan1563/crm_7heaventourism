@@ -1,6 +1,7 @@
 from fastapi import APIRouter, HTTPException
 
 from ..airports import validate_airport
+from ..errors import DuplicateAlertError
 from ..models import Alert, AlertCreateRequest
 from ..search import validate_date
 from .. import storage
@@ -15,6 +16,13 @@ async def create_alert(req: AlertCreateRequest) -> Alert:
     validate_date(req.depart_date, "the travel date")
     if req.return_date:
         validate_date(req.return_date, "the return date")
+
+    existing = await storage.find_active_alert(
+        user_id=req.user_id, from_airport=req.from_airport, to_airport=req.to_airport,
+        depart_date=req.depart_date, return_date=req.return_date, trip=req.trip,
+    )
+    if existing:
+        raise DuplicateAlertError("You already have an active price alert for this route, date and trip type.")
 
     row = await storage.create_alert(
         user_id=req.user_id, from_airport=req.from_airport, to_airport=req.to_airport,

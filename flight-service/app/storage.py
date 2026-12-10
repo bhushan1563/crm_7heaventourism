@@ -85,6 +85,22 @@ def _row_to_alert(row: dict) -> dict:
     }
 
 
+async def find_active_alert(
+    *, user_id: str, from_airport: str, to_airport: str, depart_date: str, return_date: str | None, trip: str
+) -> dict | None:
+    """An existing active alert for the same user, route, date and trip type - so create_alert's caller can
+    refuse a duplicate instead of silently adding a second, identical row the user would see repeated."""
+    async with aiosqlite.connect(settings.sqlite_path) as db:
+        db.row_factory = aiosqlite.Row
+        async with db.execute(
+            "SELECT * FROM alerts WHERE user_id = ? AND active = 1 AND from_airport = ? AND to_airport = ? "
+            "AND depart_date = ? AND trip = ? AND return_date IS ?",
+            (user_id, from_airport, to_airport, depart_date, trip, return_date),
+        ) as cur:
+            row = await cur.fetchone()
+    return _row_to_alert(dict(row)) if row else None
+
+
 async def create_alert(
     *, user_id: str, from_airport: str, to_airport: str, depart_date: str, return_date: str | None,
     trip: str, seat: str, currency: str, target_price: int, passengers: dict, filters: dict

@@ -44,3 +44,9 @@ class ParseError(FlightServiceError):
     """The page does not have the shape this parser expects (Google changed something, or truncated the page)."""
 
     http_status = 502
+
+
+class DuplicateAlertError(FlightServiceError):
+    """The user already has an active alert for this exact route, date and trip type."""
+
+    http_status = 409

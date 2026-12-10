@@ -145,6 +145,31 @@ def test_alerts_can_be_created_listed_and_deleted(client):
     assert client.get("/flights/alerts/u1").json() == []
 
 
+def test_creating_the_same_alert_twice_is_refused(client):
+    first = client.post(
+        "/flights/alerts",
+        json={"user_id": "u2", "from_airport": "DEL", "to_airport": "BOM", "depart_date": DEPART, "target_price": 7000},
+    )
+    assert first.status_code == 200
+
+    again = client.post(
+        "/flights/alerts",
+        json={"user_id": "u2", "from_airport": "DEL", "to_airport": "BOM", "depart_date": DEPART, "target_price": 5000},
+    )
+    assert again.status_code == 409
+
+    listed = client.get("/flights/alerts/u2").json()
+    assert len(listed) == 1
+
+    # A different route, date or user is not a duplicate.
+    other_route = client.post(
+        "/flights/alerts",
+        json={"user_id": "u2", "from_airport": "BOM", "to_airport": "DEL", "depart_date": DEPART, "target_price": 7000},
+    )
+    assert other_route.status_code == 200
+    assert len(client.get("/flights/alerts/u2").json()) == 2
+
+
 def test_deleting_someone_elses_alert_is_refused(client):
     created = client.post(
         "/flights/alerts",
