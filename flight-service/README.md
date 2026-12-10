@@ -152,15 +152,25 @@ See `/docs` for full request/response schemas (generated from the Pydantic model
 
 The main repo's `npm` scripts and its GitHub Actions deploy (`.github/workflows/deploy.yml`) build and run
 only the Node backend and the React frontend - **this service is not part of that pipeline**, and nothing
-here changes it. To actually run this in production you would need, separately:
+here changes it automatically; a push to `main` never starts or restarts it.
 
-1. A Python 3.12 runtime on the server (or run the Docker image there instead).
-2. This service kept running (e.g. `systemd`, `pm2 start uvicorn --interpreter none -- ...`, or `docker run
-   --restart unless-stopped`), listening on an internal port (default `8008`).
-3. `backend/.env` on that server set with `FLIGHT_SERVICE_URL=http://127.0.0.1:8008` (see
-   `backend/.env.example`), so the Node backend's `/api/flight-check/*` routes can reach it.
-4. If this should survive a server reboot or redeploy automatically, that process manager step added to
-   whatever already runs on that server (`deploy/setup-vps.sh` et al. were not touched).
+On a server already set up with `deploy/setup-vps.sh`, one-time setup is a single script, run as root from
+the app's checkout:
 
-None of this is done by any script in this repo - it needs deliberate server access and is a separate step
-from pushing to `main`.
+```bash
+cd /var/www/7heaven-crm && bash deploy/setup-flight-service.sh
+```
+
+It installs Python if needed, creates `flight-service/.venv` and installs `requirements.txt` into it, writes
+`flight-service/.env` (from `.env.example`) with a persistent SQLite path, starts it under PM2 as its own app
+(`flight-check-service`, `deploy/ecosystem.flight.config.cjs`, bound to `127.0.0.1:8008` only - never exposed
+publicly, so Nginx/the firewall need no changes), and adds `FLIGHT_SERVICE_URL=http://127.0.0.1:8008` to
+`backend/.env`, restarting the main app so it picks that up. Safe to run again.
+
+It is a separate PM2 app on purpose: the main app's `pm2 startOrReload` (run on every deploy) never touches
+it, so a routine `git push` to `main` cannot break a Flight Check that is already running, and this service
+cannot hold up the regular deploy either. Re-run `deploy/setup-flight-service.sh` yourself after pulling a
+change here (a new dependency, a code change in `flight-service/app`).
+
+Prefer Docker instead? Build the image here (`docker build -t flight-check-service .`) and run it with
+`--restart unless-stopped -p 127.0.0.1:8008:8008`, then do steps 3-4 above by hand.

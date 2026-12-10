@@ -123,6 +123,42 @@ describe('search', () => {
   });
 });
 
+describe('date validation', () => {
+  it('rejects a return date before the departure date', async () => {
+    show();
+    await pickAirport('From', 'DEL', 'DEL');
+    await pickAirport('To', 'BOM', 'BOM');
+    await userEvent.selectOptions(screen.getByLabelText('Trip'), 'round-trip');
+    fireEvent.change(screen.getByLabelText('Departure date'), { target: { value: '2026-12-20' } });
+    fireEvent.change(screen.getByLabelText('Return date'), { target: { value: '2026-12-15' } });
+    await userEvent.click(screen.getByRole('button', { name: /search flights/i }));
+    expect(screen.getByRole('alert')).toHaveTextContent(/return date must not be before the departure date/i);
+    expect(flightCheckService.search).not.toHaveBeenCalled();
+  });
+
+  it('rejects a departure date more than 330 days out', async () => {
+    show();
+    await pickAirport('From', 'DEL', 'DEL');
+    await pickAirport('To', 'BOM', 'BOM');
+    fireEvent.change(screen.getByLabelText('Departure date'), { target: { value: '2029-01-01' } });
+    await userEvent.click(screen.getByRole('button', { name: /search flights/i }));
+    expect(screen.getByRole('alert')).toHaveTextContent(/more than 330 days ahead/i);
+    expect(flightCheckService.search).not.toHaveBeenCalled();
+  });
+
+  it('rejects a calendar scan longer than 31 days', async () => {
+    show();
+    await userEvent.click(screen.getByRole('tab', { name: 'Flexible dates' }));
+    await pickAirport('From', 'DEL', 'DEL');
+    await pickAirport('To', 'BOM', 'BOM');
+    fireEvent.change(screen.getByLabelText('From date'), { target: { value: '2026-12-20' } });
+    fireEvent.change(screen.getByLabelText('To date (max 31 days)'), { target: { value: '2027-02-01' } });
+    await userEvent.click(screen.getByRole('button', { name: /scan dates/i }));
+    expect(screen.getByRole('alert')).toHaveTextContent(/covers at most 31 days/i);
+    expect(flightCheckService.calendar).not.toHaveBeenCalled();
+  });
+});
+
 describe('compare places', () => {
   it('adds several origins and destinations as chips and compares them', async () => {
     flightCheckService.compare.mockResolvedValue({ success: true, data: { pairs: [], ranked_by_cheapest: [], fetched_at: '2026-12-10T10:00:00Z' } });

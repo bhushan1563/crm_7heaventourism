@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import flightCheckService from '../services/flightCheckService';
 import { getErrorMessage } from '../services/api';
-import { formatAgeSeconds, formatPrice } from '../utils/flightCheck';
+import { calendarRangeError, dateRangeError, formatAgeSeconds, formatPrice, maxDateStr } from '../utils/flightCheck';
 import FlightResultCard from '../components/flightCheck/FlightResultCard';
 import AirportInput from '../components/flightCheck/AirportInput';
 import AirportTagInput from '../components/flightCheck/AirportTagInput';
@@ -52,7 +52,13 @@ export const FlightCheckPage = () => {
     if (!sFrom || !sTo) { setSError('Pick a from and to airport from the list.'); return; }
     if (sFrom === sTo) { setSError('Origin and destination cannot be the same airport.'); return; }
     if (!sDate) { setSError('Pick a departure date.'); return; }
-    if (sTrip === 'round-trip' && !sReturnDate) { setSError('Pick a return date.'); return; }
+    let err = dateRangeError(sDate, 'The departure date');
+    if (!err && sTrip === 'round-trip') {
+      if (!sReturnDate) err = 'Pick a return date.';
+      else if (sReturnDate < sDate) err = 'The return date must not be before the departure date.';
+      else err = dateRangeError(sReturnDate, 'The return date');
+    }
+    if (err) { setSError(err); return; }
     setSError('');
     setSLoading(true);
     setSResult(null);
@@ -85,6 +91,8 @@ export const FlightCheckPage = () => {
     if (!cOrigins.length) { setCError('Add one or more origin airports.'); return; }
     if (!cDestinations.length) { setCError('Add one or more destination airports.'); return; }
     if (!cDate) { setCError('Pick a departure date.'); return; }
+    const err = dateRangeError(cDate, 'The departure date');
+    if (err) { setCError(err); return; }
     setCError('');
     setCLoading(true);
     setCResult(null);
@@ -112,6 +120,8 @@ export const FlightCheckPage = () => {
     e?.preventDefault();
     if (!kFrom || !kTo) { setKError('Pick a from and to airport from the list.'); return; }
     if (!kStart || !kEnd) { setKError('Pick a start and end date (up to 31 days).'); return; }
+    const err = dateRangeError(kStart, 'The start date') || dateRangeError(kEnd, 'The end date') || calendarRangeError(kStart, kEnd);
+    if (err) { setKError(err); return; }
     setKError('');
     setKLoading(true);
     setKResult(null);
@@ -156,7 +166,10 @@ export const FlightCheckPage = () => {
   const createAlert = async (e) => {
     e?.preventDefault();
     if (!aFrom || !aTo) { setAError('Pick a from and to airport from the list.'); return; }
+    if (aFrom === aTo) { setAError('Origin and destination cannot be the same airport.'); return; }
     if (!aDate) { setAError('Pick a departure date.'); return; }
+    const dateErr = dateRangeError(aDate, 'The departure date');
+    if (dateErr) { setAError(dateErr); return; }
     const target = Number(aTarget);
     if (!target || target <= 0) { setAError('Enter the price to alert at.'); return; }
     setAError('');
@@ -236,12 +249,12 @@ export const FlightCheckPage = () => {
               </div>
               <div>
                 <label className="form-label" htmlFor="fc-s-date">Departure date</label>
-                <input id="fc-s-date" type="date" className="form-input" value={sDate} min={todayStr()} onChange={(e) => setSDate(e.target.value)} disabled={sLoading || !canCreate} />
+                <input id="fc-s-date" type="date" className="form-input" value={sDate} min={todayStr()} max={maxDateStr()} onChange={(e) => setSDate(e.target.value)} disabled={sLoading || !canCreate} />
               </div>
               {sTrip === 'round-trip' && (
                 <div>
                   <label className="form-label" htmlFor="fc-s-return">Return date</label>
-                  <input id="fc-s-return" type="date" className="form-input" value={sReturnDate} min={sDate || todayStr()} onChange={(e) => setSReturnDate(e.target.value)} disabled={sLoading || !canCreate} />
+                  <input id="fc-s-return" type="date" className="form-input" value={sReturnDate} min={sDate || todayStr()} max={maxDateStr()} onChange={(e) => setSReturnDate(e.target.value)} disabled={sLoading || !canCreate} />
                 </div>
               )}
               <div>
@@ -303,7 +316,7 @@ export const FlightCheckPage = () => {
               </div>
               <div>
                 <label className="form-label" htmlFor="fc-c-date">Departure date</label>
-                <input id="fc-c-date" type="date" className="form-input" value={cDate} min={todayStr()} onChange={(e) => setCDate(e.target.value)} disabled={cLoading || !canCreate} />
+                <input id="fc-c-date" type="date" className="form-input" value={cDate} min={todayStr()} max={maxDateStr()} onChange={(e) => setCDate(e.target.value)} disabled={cLoading || !canCreate} />
               </div>
             </div>
             {cError && <p className="field-error" role="alert">{cError}</p>}
@@ -346,11 +359,11 @@ export const FlightCheckPage = () => {
               </div>
               <div>
                 <label className="form-label" htmlFor="fc-k-start">From date</label>
-                <input id="fc-k-start" type="date" className="form-input" value={kStart} min={todayStr()} onChange={(e) => setKStart(e.target.value)} disabled={kLoading || !canCreate} />
+                <input id="fc-k-start" type="date" className="form-input" value={kStart} min={todayStr()} max={maxDateStr()} onChange={(e) => setKStart(e.target.value)} disabled={kLoading || !canCreate} />
               </div>
               <div>
                 <label className="form-label" htmlFor="fc-k-end">To date (max 31 days)</label>
-                <input id="fc-k-end" type="date" className="form-input" value={kEnd} min={kStart || todayStr()} onChange={(e) => setKEnd(e.target.value)} disabled={kLoading || !canCreate} />
+                <input id="fc-k-end" type="date" className="form-input" value={kEnd} min={kStart || todayStr()} max={maxDateStr()} onChange={(e) => setKEnd(e.target.value)} disabled={kLoading || !canCreate} />
               </div>
             </div>
             {kError && <p className="field-error" role="alert">{kError}</p>}
@@ -387,7 +400,7 @@ export const FlightCheckPage = () => {
                 </div>
                 <div>
                   <label className="form-label" htmlFor="fc-a-date">Departure date</label>
-                  <input id="fc-a-date" type="date" className="form-input" value={aDate} min={todayStr()} onChange={(e) => setADate(e.target.value)} disabled={aCreating} />
+                  <input id="fc-a-date" type="date" className="form-input" value={aDate} min={todayStr()} max={maxDateStr()} onChange={(e) => setADate(e.target.value)} disabled={aCreating} />
                 </div>
                 <div>
                   <label className="form-label" htmlFor="fc-a-target">Alert me at or below</label>
