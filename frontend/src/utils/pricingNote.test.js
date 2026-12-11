@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
-import { autoPriceNote, nextPriceNote, shownPriceNote } from './pricingNote';
+import { autoPriceNote, nextPriceNote, noteMismatchWarning, shownPriceNote } from './pricingNote';
 
 describe('the price line', () => {
   it('is written in the usual words, with Indian digit grouping', () => {
@@ -52,5 +52,18 @@ describe('shownPriceNote: the price line that is printed', () => {
     expect(shownPriceNote(pricing({ totalCostPerPerson: 0 }))).toBe('Rs 1,95,200 Total (Incl of GST)');
     expect(shownPriceNote(pricing({ totalCostPerPerson: 0, grandTotal: 0 }))).toBe('Custom Rate on Request');
     expect(shownPriceNote(null)).toBe('Custom Rate on Request');
+  });
+});
+
+describe('noteMismatchWarning: flags a banner note left over from an earlier price', () => {
+  const pricing = (over) => ({ totalCostPerPerson: 125700, ...over });
+  it('warns when the note states a different amount than the real per-person price', () => {
+    expect(noteMismatchWarning(pricing({ totalCostNote: 'From Rs 2,26,800' }))).toMatch(/2,26,800.*1,25,700/s);
+  });
+  it('says nothing when the note agrees, is empty, or states no amount at all', () => {
+    expect(noteMismatchWarning(pricing({ totalCostNote: 'Rs 1,25,700 Per person (Incl of GST)' }))).toBe('');
+    expect(noteMismatchWarning(pricing({ totalCostNote: '' }))).toBe('');
+    expect(noteMismatchWarning(pricing({ totalCostNote: 'Custom Rate on Request' }))).toBe('');
+    expect(noteMismatchWarning(null)).toBe('');
   });
 });

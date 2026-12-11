@@ -79,7 +79,7 @@ import ConfirmDialog from '../components/ConfirmDialog';
 import visaService from '../services/visaService';
 import { applyVisaItem, hasVisaContent, visaTitle } from '../utils/visaList';
 import { layoutOf, priceTablesPayload, priceTablesProblem, startPricingFor, startPriceTables, tablesOf, tablesWhenOpened, usesPriceTables, withTables } from '../utils/priceTables';
-import { nextPriceNote } from '../utils/pricingNote';
+import { nextPriceNote, noteMismatchWarning } from '../utils/pricingNote';
 import { richToPlainText } from '../utils/richText';
 import { feesPayload, followGuests, isVisa, startVisa, visaIssue, visaPayload } from '../utils/visa';
 import hotelService from '../services/hotelService';
@@ -2110,6 +2110,9 @@ export const QuotationBuilderPage = () => {
                       maxLength={300}
                       onChange={(value) => setFormData((prev) => ({ ...prev, pricing: { ...prev.pricing, totalCostNote: value } }))}
                     />
+                    {noteMismatchWarning(formData.pricing) && (
+                      <p className="field-error" role="alert" style={{ marginTop: '4px' }}>{noteMismatchWarning(formData.pricing)}</p>
+                    )}
                   </div>
 
                   <div className="form-group">

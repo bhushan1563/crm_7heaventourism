@@ -4,6 +4,7 @@ import { tablesOf, tableTotal, tableHasData, usesPriceTables, withTables } from 
 import PriceTablesEditor from '../quotation/PriceTablesEditor';
 import FormattedLine from '../quotation/FormattedLine';
 import LazyRichTextEditor from '../LazyRichTextEditor';
+import { noteMismatchWarning } from '../../utils/pricingNote';
 
 const money = (n) => `Rs ${(Number(n) || 0).toLocaleString('en-IN')}`;
 
@@ -165,6 +166,9 @@ export const ConfirmationPricingEditor = ({
                 disabled={readOnly}
                 onChange={(totalCostNote) => setPricing({ totalCostNote })}
               />
+              {noteMismatchWarning(pricing) && (
+                <p className="field-error" role="alert" style={{ marginTop: '4px' }}>{noteMismatchWarning(pricing)}</p>
+              )}
             </div>
 
             <div className="form-group">
