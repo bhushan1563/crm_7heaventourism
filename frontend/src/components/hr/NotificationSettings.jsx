@@ -99,6 +99,9 @@ export const NotificationSettings = () => {
       {(push.state === 'off' || push.state === 'inactive') && (
         <p>Get a notification for new messages and updates even when this tab is in the background{push.pushCapable ? ' or closed' : ''}.</p>
       )}
+      {push.state === 'on' && /android/i.test(navigator.userAgent) && (
+        <p>Not getting alerts when the app is closed? Set battery use for Chrome (or 7Heaven) to <strong>Unrestricted</strong> in your phone's settings, and do not "force stop" it. Some phones (Xiaomi, Oppo, Vivo, Realme) stop background apps unless you allow this.</p>
+      )}
       {!prefs.pushAvailable && push.state !== 'install' && push.state !== 'unsupported' && (
         <p>Background alerts when the app is closed are not switched on at the server yet; alerts while the app is open still work.</p>
       )}

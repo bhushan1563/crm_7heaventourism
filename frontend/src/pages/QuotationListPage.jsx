@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { quoteSeries } from '../utils/clientQuotes';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
   FileText,
@@ -137,6 +138,9 @@ export const QuotationListPage = () => {
       setIsConfirming(false);
     }
   };
+
+  // Quotations of the same client are marked "Quote 2 of 3", and each row offers "+ New quote" for that client.
+  const series = useMemo(() => quoteSeries(quotations), [quotations]);
 
   // Filtered quotations
   const filteredQuotations = useMemo(() => {
@@ -557,6 +561,28 @@ export const QuotationListPage = () => {
                       <div style={{ fontSize: '0.72rem', color: 'var(--fg-64748B)', display: 'flex', alignItems: 'center', gap: '4px', marginTop: '2px', whiteSpace: 'nowrap' }}>
                         <Users size={11} style={{ flexShrink: 0 }} /> <span>{q.paxDetails || ''}</span>
                       </div>
+                      {(series.get(String(q._id)) || hasCreateRight) && (
+                        <div className="ql-client-quotes">
+                          {series.get(String(q._id)) && (
+                            <span
+                              className="ql-quote-chip"
+                              title={`${q.clientName}'s quotations: ${[q.quotationNo, ...series.get(String(q._id)).others.map((o) => o.quotationNo)].join(', ')}`}
+                            >
+                              Quote {series.get(String(q._id)).index} of {series.get(String(q._id)).total}
+                            </span>
+                          )}
+                          {hasCreateRight && (
+                            <button
+                              type="button"
+                              className="ql-newquote"
+                              onClick={() => navigate(`/quotations/new?fromQuotation=${q._id}`)}
+                              title={`Start another quotation for ${q.clientName} with the same details`}
+                            >
+                              <Plus size={11} /> New quote
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </td>
 
                     {/* Destination & Duration */}

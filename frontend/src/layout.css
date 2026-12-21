@@ -781,7 +781,20 @@ html.app-shell-active body {
   min-height: 100vh;
   min-height: 100dvh;
   background: var(--bg-primary);
+  gap: 18px;
+  padding: 24px 16px;
+  box-sizing: border-box;
 }
+
+.page-loader-logo {
+  width: 84px;
+  height: 84px;
+  object-fit: contain;
+  border-radius: 20px;
+  box-shadow: 0 6px 22px rgba(10, 39, 66, 0.16);
+  background: #fffcf4;
+}
+.page-loader-full .page-loader-label { text-align: center; max-width: 80vw; }
 
 .page-loader-spinner {
   width: 32px;

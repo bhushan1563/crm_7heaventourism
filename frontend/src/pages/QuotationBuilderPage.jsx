@@ -148,6 +148,7 @@ export const QuotationBuilderPage = () => {
   const { id } = useParams();
   const [searchParams] = useSearchParams();
   const guestIdParam = searchParams.get('guestId');
+  const fromQuotationParam = searchParams.get('fromQuotation'); // "+ New quote" on a quotation of the list: the same client, a fresh quotation
   const hotelIdParam = searchParams.get('hotelId'); // "Create quotation" on a hotel of the hotel list
   const visaIdParam = searchParams.get('visaId'); // "Create quotation" on a visa of the visa list
   const newVisaParam = searchParams.get('type') === 'Visa'; // "New visa quotation" in the Visas section
@@ -307,6 +308,29 @@ export const QuotationBuilderPage = () => {
           if (targetGuest) {
             handleGuestSelect(targetGuest);
           }
+        } else if (fromQuotationParam) {
+          // Another quotation for the same client: their details come over, the trip (destination, itinerary, prices) starts fresh.
+          const sRes = await quotationService.getQuotationById(fromQuotationParam);
+          if (sRes.success && sRes.data) {
+            const src = sRes.data;
+            setFormData((prev) => ({
+              ...prev,
+              guestId: src.guestId || prev.guestId,
+              clientName: src.clientName || prev.clientName,
+              clientEmail: src.clientEmail || prev.clientEmail,
+              clientPhone: src.clientPhone || prev.clientPhone,
+              paxDetails: src.paxDetails || prev.paxDetails,
+              ...followGuests(prev, src.paxDetails || prev.paxDetails),
+              travelDate: src.travelDate || prev.travelDate,
+              sales: src.sales || prev.sales,
+              salesId: src.salesId || prev.salesId,
+              ops: src.ops || prev.ops,
+              opsId: src.opsId || prev.opsId
+            }));
+            showToast(`A new quotation for ${src.clientName} was started (same client as ${src.quotationNo}). Choose the destination, dates and prices.`, 'success');
+          } else {
+            showToast(sRes.message || 'The quotation to copy the client from could not be opened, so this one starts empty.', 'error');
+          }
         }
 
         // Started from a visa of the visa list: a visa quotation with that visa's details, checklist, fees and inclusions already in.
@@ -352,7 +376,7 @@ export const QuotationBuilderPage = () => {
     };
 
     init();
-  }, [id, guestIdParam]);
+  }, [id, guestIdParam, fromQuotationParam]);
 
   const handleGuestSelect = (guest) => {
     if (!guest) return;

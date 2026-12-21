@@ -22,3 +22,9 @@
 @media (max-width: 1023.98px) {
   .ql-actions { justify-content: start; }
 }
+
+/* "Quote 2 of 3" and "+ New quote" under a client's name: another quotation for the same client in one click. */
+.ql-client-quotes { display: flex; align-items: center; gap: 6px; margin-top: 4px; flex-wrap: wrap; }
+.ql-quote-chip { font-size: 0.65rem; font-weight: 700; padding: 1px 7px; border-radius: 999px; background: var(--bg-FDF4FF, #fdf4ff); color: var(--fg-A21CAF, #a21caf); border: 1px solid currentColor; white-space: nowrap; }
+.ql-newquote { display: inline-flex; align-items: center; gap: 3px; font-size: 0.68rem; font-weight: 700; padding: 1px 8px; border-radius: 999px; border: 1px dashed var(--fg-0284C7, #0284c7); background: transparent; color: var(--fg-0284C7, #0284c7); cursor: pointer; white-space: nowrap; }
+.ql-newquote:hover { background: var(--bg-E0F2FE, #e0f2fe); }
