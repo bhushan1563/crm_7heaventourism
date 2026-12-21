@@ -17,6 +17,8 @@ import {
   Contact,
   Stamp,
   Plane,
+  BriefcaseBusiness,
+  MessageSquare,
   X
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -57,6 +59,13 @@ export const Sidebar = ({ isCollapsed, isMobile = false, isOpen = false, onClose
       items: [
         { to: '/suppliers', label: 'Supplier List', icon: Building2 },
         { to: '/scanner', label: 'Mobile Scanner', icon: ScanLine, tag: 'OCR' }
+      ]
+    },
+    {
+      label: 'Team',
+      items: [
+        { to: '/hr', label: 'HR Management', icon: BriefcaseBusiness, end: true },
+        { to: '/hr/chat', label: 'Chat', icon: MessageSquare }
       ]
     },
     {
@@ -102,7 +111,9 @@ export const Sidebar = ({ isCollapsed, isMobile = false, isOpen = false, onClose
             <div className="sidebar-section-label">{section.label}</div>
             {section.items.map((item) => {
               const Icon = item.icon;
-              const isActive = location.pathname === item.to || location.pathname.startsWith(`${item.to}/`);
+              const isActive = item.end
+                ? location.pathname === item.to
+                : location.pathname === item.to || location.pathname.startsWith(`${item.to}/`);
 
               return (
                 <NavLink

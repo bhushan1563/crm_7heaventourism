@@ -17,7 +17,7 @@ export const MEDIA_LIMITS = {
 };
 
 /** Which rights module an upload belongs to: you need create or update on that module to add photos to it. */
-export const PURPOSE_MODULE = { hotel: 'hotels', itinerary: 'itineraries', quotation: 'quotations' };
+export const PURPOSE_MODULE = { hotel: 'hotels', itinerary: 'itineraries', quotation: 'quotations', hr_onboarding: 'hr_onboarding', hr_chat: 'hr_chat' };
 
 export const TOKEN_PATTERN = /^[A-Za-z0-9_-]{20,40}$/;
 

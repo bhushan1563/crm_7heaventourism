@@ -213,7 +213,7 @@ else
   case "$URI" in mongodb://*|mongodb+srv://*) ;; *) die "That does not look like a MongoDB connection string (should start with mongodb:// or mongodb+srv://)" ;; esac
 
   if [ "$DRY" = 1 ]; then
-    printf '  [dry-run] write %s (mode 600): NODE_ENV=production PORT=%s HOST=127.0.0.1 MONGODB_URI=<hidden> JWT_SECRET=<random 96 hex chars>\n' "$ENV_PATH" "$APP_PORT"
+    printf '  [dry-run] write %s (mode 600): NODE_ENV=production PORT=%s HOST=127.0.0.1 MONGODB_URI=<hidden> JWT_SECRET=<random 96 hex chars> CHAT_ENCRYPTION_KEY=<random 64 hex chars>\n' "$ENV_PATH" "$APP_PORT"
   else
     umask 077
     {
@@ -223,6 +223,8 @@ else
       printf 'HOST=127.0.0.1\n'
       printf 'MONGODB_URI=%s\n' "$URI"
       printf 'JWT_SECRET=%s\n' "$(openssl rand -hex 48)"
+      # HR chat is encrypted at rest with this key; the API refuses to start in production without it.
+      printf 'CHAT_ENCRYPTION_KEY=%s\n' "$(openssl rand -hex 32)"
     } > "$ENV_PATH"
     chown "$APP_USER":"$APP_USER" "$ENV_PATH"
     chmod 600 "$ENV_PATH"

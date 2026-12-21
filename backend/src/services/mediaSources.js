@@ -5,6 +5,7 @@ export const getMediaSources = async () => {
   const { default: Quotation } = await import('../models/Quotation.js');
   const { default: Hotel } = await import('../models/Hotel.js');
   const { default: FoundHotel } = await import('../models/FoundHotel.js');
+  const { default: ChatMessage } = await import('../models/ChatMessage.js');
   return [
     // The itinerary's own gallery and the photos of each day.
     { model: Itinerary, select: 'photos days.photos' },
@@ -13,6 +14,8 @@ export const getMediaSources = async () => {
     // The photo gallery of each hotel in the hotel list.
     { model: Hotel, select: 'photos' },
     // Hotels found with the hotel finder and saved, before (or instead of) being added to the hotel list.
-    { model: FoundHotel, select: 'photos' }
+    { model: FoundHotel, select: 'photos' },
+    // Photos attached to a chat message.
+    { model: ChatMessage, select: 'attachments' }
   ];
 };

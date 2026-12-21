@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import Avatar from './Avatar';
 import ConfirmDialog from './ConfirmDialog';
+import NotificationBell from './hr/NotificationBell';
 
 // [path prefix, section, page title]
 const PAGES = [
@@ -100,6 +101,8 @@ export const Navbar = ({ onToggleSidebar, isMenuOpen = false }) => {
           <ScanLine size={15} />
           <span className="navbar-scan-label">Scan Card / Doc</span>
         </button>
+
+        <NotificationBell />
 
         <button
           type="button"

@@ -1,0 +1,34 @@
+import mongoose from 'mongoose';
+
+// The message body is AES-256-GCM encrypted at rest (ciphertext/iv/authTag from utils/chatCrypto.js) - never stored
+// as plain text, even though it isn't end-to-end (an Admin can still decrypt it for audit purposes).
+const chatMessageSchema = new mongoose.Schema(
+  {
+    thread: { type: mongoose.Schema.Types.ObjectId, ref: 'ChatThread', required: true, index: true },
+    sender: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+    senderName: { type: String, default: '' },
+    ciphertext: { type: String, required: true },
+    iv: { type: String, required: true },
+    authTag: { type: String, required: true },
+    // Embedded, not a ref: same lightweight photo-reference shape every other module stores (see toPhotoRef in
+    // mediaController.js) rather than a Media ObjectId, since the message only ever needs to render the photo, never look
+    // the Media doc back up.
+    attachments: [
+      {
+        _id: false,
+        token: { type: String, required: true },
+        mime: { type: String, required: true },
+        width: { type: Number, required: true },
+        height: { type: Number, required: true },
+        size: { type: Number, required: true }
+      }
+    ],
+    readBy: [{ user: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }, at: { type: Date, default: Date.now } }]
+  },
+  { timestamps: true }
+);
+
+chatMessageSchema.index({ thread: 1, createdAt: 1 });
+
+export const ChatMessageModel = mongoose.model('ChatMessage', chatMessageSchema);
+export default ChatMessageModel;

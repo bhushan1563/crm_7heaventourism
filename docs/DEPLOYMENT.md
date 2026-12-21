@@ -163,7 +163,7 @@ curl -fsSL https://deb.nodesource.com/setup_22.x | bash - && apt install -y node
 useradd --system --create-home --shell /bin/bash crm
 git clone <repo> /var/www/7heaven-crm && chown -R crm:crm /var/www/7heaven-crm
 runuser -l crm -c 'cd /var/www/7heaven-crm && cp backend/.env.example backend/.env && chmod 600 backend/.env'
-nano /var/www/7heaven-crm/backend/.env      # NODE_ENV=production  HOST=127.0.0.1  PORT=5000  MONGODB_URI=...  JWT_SECRET=$(openssl rand -hex 48)
+nano /var/www/7heaven-crm/backend/.env      # NODE_ENV=production  HOST=127.0.0.1  PORT=5000  MONGODB_URI=...  JWT_SECRET=$(openssl rand -hex 48)  CHAT_ENCRYPTION_KEY=$(openssl rand -hex 32)
 
 runuser -l crm -c 'cd /var/www/7heaven-crm && npm ci --include=dev && npm run build \
   && pm2 startOrReload deploy/ecosystem.config.cjs && pm2 save'
@@ -178,8 +178,9 @@ nginx -t && systemctl reload nginx
 certbot --nginx -d YOUR.DOMAIN -m you@example.com --agree-tos --redirect
 ```
 
-`JWT_SECRET` is mandatory: in production the API exits at start-up if it is missing or a placeholder and logs what to fix. Changing it
-signs everyone out once. Use `www.` as well? Add `-d www.YOUR.DOMAIN` to certbot and the name to `server_name`.
+`JWT_SECRET` and `CHAT_ENCRYPTION_KEY` are both mandatory: in production the API exits at start-up if either is missing or a placeholder
+and logs what to fix. Changing `JWT_SECRET` signs everyone out once; changing `CHAT_ENCRYPTION_KEY` makes HR chat messages sent before
+the change unreadable after it. Use `www.` as well? Add `-d www.YOUR.DOMAIN` to certbot and the name to `server_name`.
 
 ### A4. Everyday operations
 
@@ -217,6 +218,7 @@ PM2 restarts it above 900 MB. On a reload it drains in-flight requests and close
    | `NODE_ENV` | `production` |
    | `MONGODB_URI` | your Atlas connection string |
    | `JWT_SECRET` | a random string, 64+ characters (`openssl rand -hex 48`, or any password generator) |
+   | `CHAT_ENCRYPTION_KEY` | 64 hex characters (`openssl rand -hex 32`) - HR chat is encrypted at rest with this; the API refuses to start in production without it |
 
    Do **not** set `PORT`: the platform assigns it and the app reads it. Leave `HOST` unset.
 5. In Atlas -> *Network Access*, allow the hosting's outbound IP. Shared hosting usually has no fixed IP, which means `0.0.0.0/0`
@@ -242,6 +244,7 @@ and routes `/api/*` to `api/index.js`, which wraps the same Express app.
 4. **Settings -> Environment Variables** (Production, and Preview if you use it):
    - `MONGODB_URI` - an **Atlas** string (a database on your own machine/VPS localhost is not reachable); URL-encode special characters in the password
    - `JWT_SECRET` - **required**, long random string (`openssl rand -hex 48`). Without it every `/api` call answers 500 "not configured correctly"
+   - `CHAT_ENCRYPTION_KEY` - **required**, 64 hex characters (`openssl rand -hex 32`). HR chat is encrypted at rest with this; without it the app fails to start
    - Do **not** copy `backend/.env` anywhere in the repository; Vercel reads these settings, not the file
 5. In Atlas -> *Network Access*, allow Vercel's outbound traffic (Vercel has no fixed IPs on most plans, so this usually means `0.0.0.0/0`; keep a strong DB password).
 6. Deploy. On an **empty** database create the first admin from your machine:
@@ -302,7 +305,8 @@ npm run backup-db -- --dir /var/backups/7heaven --keep 14
 
 ## Production checklist
 
-- [ ] `NODE_ENV=production`, a random `JWT_SECRET`, `MONGODB_URI` set (`backend/.env` on a VPS, panel variables on hosting/Vercel)
+- [ ] `NODE_ENV=production`, a random `JWT_SECRET`, `MONGODB_URI`, and `CHAT_ENCRYPTION_KEY` all set (`backend/.env` on a VPS, panel variables on hosting/Vercel) - the API refuses to start without any of these
+- [ ] (Optional) `VAPID_PUBLIC_KEY`/`VAPID_PRIVATE_KEY` set if HR browser push notifications should work while the tab is backgrounded; the in-app bell and email notifications work either way
 - [ ] HTTPS works (`https://YOUR.DOMAIN`, padlock) and `http://` redirects to it
 - [ ] First admin created with a strong password; no `ADMIN_*` variables left in the environment
 - [ ] Atlas *Network Access* limited to the server IP (no `0.0.0.0/0` on a VPS); database user limited to `readWrite` on this database

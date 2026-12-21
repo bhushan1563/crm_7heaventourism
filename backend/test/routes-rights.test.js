@@ -24,12 +24,26 @@ const ROUTERS = {
   masterText: () => import('../src/routes/masterTextRoutes.js'),
   calendar: () => import('../src/routes/calendarRoutes.js'),
   clients: () => import('../src/routes/clientRoutes.js'),
-  flightCheck: () => import('../src/routes/flightCheckRoutes.js')
+  flightCheck: () => import('../src/routes/flightCheckRoutes.js'),
+  departments: () => import('../src/routes/departmentRoutes.js'),
+  hrSettings: () => import('../src/routes/hrSettingsRoutes.js'),
+  hrOnboarding: () => import('../src/routes/hrOnboardingRoutes.js'),
+  attendance: () => import('../src/routes/attendanceRoutes.js'),
+  leave: () => import('../src/routes/leaveRoutes.js'),
+  employees: () => import('../src/routes/employeeRoutes.js'),
+  payroll: () => import('../src/routes/payrollRoutes.js'),
+  hrReports: () => import('../src/routes/hrReportsRoutes.js'),
+  announcements: () => import('../src/routes/announcementRoutes.js'),
+  dailyTasks: () => import('../src/routes/dailyTaskRoutes.js'),
+  chat: () => import('../src/routes/chatRoutes.js'),
+  notifications: () => import('../src/routes/notificationRoutes.js')
 };
 
 // Routes without a rights tag, and why that is right.
 const NO_RIGHTS_TAG = {
   'auth POST /login': 'public: this is how people sign in',
+  'auth POST /logout': 'a person signs themself out; this just logs where/when',
+  'hrSettings GET /location-enabled': 'public: the login page needs this before anyone is signed in, and it is not sensitive',
   'auth GET /me': 'a person reads their own account',
   'auth PUT /profile': 'a person edits their own account',
   'auth PUT /password': 'a person changes their own password',
@@ -39,7 +53,15 @@ const NO_RIGHTS_TAG = {
   'calendar POST /manual': 'any logged-in user may add a manual calendar entry',
   'calendar DELETE /manual/:id': 'any logged-in user may delete their own manual calendar entry',
   'media POST /': 'guarded by requireMediaRights: what the photo is for decides the module, and it runs before the file is read (see media.test.js)',
-  'flightCheck DELETE /alerts/:id': "any signed-in user may delete their own price alert; the flight-check service only deletes it when the id belongs to the caller's own user id"
+  'flightCheck DELETE /alerts/:id': "any signed-in user may delete their own price alert; the flight-check service only deletes it when the id belongs to the caller's own user id",
+  'leave GET /for-approval': "guarded in the controller: an Admin, or whoever manages the requester's department - not a role-based right (see leaveController.js)",
+  'leave PATCH /:id/decide': 'same: approving or rejecting leave is based on managing that department, not a role-based right',
+  'notifications GET /': 'a person reads their own notifications',
+  'notifications PATCH /:id/read': 'a person marks their own notification read',
+  'notifications PATCH /read-all': 'a person marks all of their own notifications read',
+  'notifications POST /push-subscribe': 'a person registers push for their own account',
+  'notifications DELETE /push-subscribe': 'a person removes push from their own account',
+  'dailyTasks PATCH /:id/status': "guarded in the controller: the task's own assignee, or an Admin - not a role-based right (see dailyTaskController.js)"
 };
 
 // What each kind of request needs. Anything outside this table is a deliberate exception that has to be written down here.
@@ -48,7 +70,17 @@ const EXCEPTIONS = {
   'rights GET /': 'the rights screen is for people who may change rights; reading it needs the same',
   'rights GET /matrix': 'same',
   'rights GET /effective': 'same',
-  'media GET /usage': 'the storage meter is for administrators (rights.canUpdate)'
+  'media GET /usage': 'the storage meter is for administrators (rights.canUpdate)',
+  'departments GET /': 'departments are an HR setting; reading needs the same right as changing them (hr_settings.canUpdate)',
+  'hrSettings GET /': 'HR settings reading needs the same right as changing them (hr_settings.canUpdate)',
+  'hrOnboarding GET /pending': 'the pending-verification queue is for administrators (hr_onboarding.canEditOthers)',
+  'attendance GET /report': 'everyone else\'s attendance, across any date range, is for administrators (hr_attendance.canEditOthers)',
+  'employees GET /': 'the full employee roster is for administrators (hr_employees.canUpdate)',
+  'hrReports GET /team': "every employee's summary at once is for administrators (hr_reports.canUpdate)",
+  'chat PATCH /threads/:id/read': 'marking messages read never changes what anyone wrote, so it only needs hr_chat.canRead',
+  'chat GET /admin/threads': 'auditing every conversation is a separate, explicit grant (hr_chat_admin.canUpdate)',
+  'chat GET /admin/threads/:id/messages': 'same',
+  'dailyTasks GET /': 'every task of every person is for administrators (hr_tasks.canUpdate)'
 };
 
 const routesOf = async () => {
@@ -76,7 +108,7 @@ test('every route needs a signed-in user, except signing in', async () => {
   const rows = await routesOf();
   assert.ok(rows.length > 40, `found ${rows.length} routes`);
   for (const row of rows) {
-    if (row.key === 'auth POST /login') continue;
+    if (row.key === 'auth POST /login' || row.key === 'hrSettings GET /location-enabled') continue;
     assert.equal(row.signedIn, true, `${row.key} can be called without signing in`);
   }
 });
@@ -92,7 +124,7 @@ test('every business route is guarded by a right, and the exceptions are written
 });
 
 test('every right names a real module and a real action, in the module the router belongs to', async () => {
-  const ownModule = { guests: 'guest_list', suppliers: 'supplier_list', quotations: 'quotations', users: 'users', rights: 'rights', scanner: 'scanner', itineraries: 'itineraries', hotels: 'hotels', visas: 'visas', confirmations: 'confirmations', clients: 'guest_list', flightCheck: 'flight_check' };
+  const ownModule = { guests: 'guest_list', suppliers: 'supplier_list', quotations: 'quotations', users: 'users', rights: 'rights', scanner: 'scanner', itineraries: 'itineraries', hotels: 'hotels', visas: 'visas', confirmations: 'confirmations', clients: 'guest_list', flightCheck: 'flight_check', departments: 'hr_settings', hrSettings: 'hr_settings', hrOnboarding: 'hr_onboarding', attendance: 'hr_attendance', leave: 'hr_leave', employees: 'hr_employees', payroll: 'hr_payroll', hrReports: 'hr_reports', announcements: 'hr_announcements', chat: 'hr_chat', dailyTasks: 'hr_tasks' };
   for (const row of await routesOf()) {
     for (const { moduleName, action } of row.rights) {
       assert.ok(RIGHT_MODULES.includes(moduleName), `${row.key}: "${moduleName}" is not a rights module`);

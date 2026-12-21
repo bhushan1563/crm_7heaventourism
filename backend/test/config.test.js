@@ -22,7 +22,7 @@ const validate = (env) => {
   return JSON.parse(out.trim().split('\n').pop());
 };
 
-const good = { MONGODB_URI: 'mongodb://127.0.0.1/x', JWT_SECRET: 'a'.repeat(48) };
+const good = { MONGODB_URI: 'mongodb://127.0.0.1/x', JWT_SECRET: 'a'.repeat(48), CHAT_ENCRYPTION_KEY: 'b'.repeat(64) };
 
 test('a complete production config is accepted', () => {
   assert.equal(validate({ ...good, NODE_ENV: 'production' }).ok, true);
@@ -49,7 +49,7 @@ test('missing MONGODB_URI is an error', () => {
 });
 
 test('a short secret only warns; development without a secret gets a random one and a warning', () => {
-  const short = validate({ NODE_ENV: 'production', MONGODB_URI: good.MONGODB_URI, JWT_SECRET: 'short-but-unique-secret' });
+  const short = validate({ NODE_ENV: 'production', MONGODB_URI: good.MONGODB_URI, JWT_SECRET: 'short-but-unique-secret', CHAT_ENCRYPTION_KEY: good.CHAT_ENCRYPTION_KEY });
   assert.equal(short.ok, true);
   assert.match(short.warnings.join(' '), /shorter than 32/);
 
@@ -67,7 +67,7 @@ test('ADMIN_PASSWORD must be strong enough when bootstrapping an admin', () => {
 test('the env file is found from any working directory (ENV_FILE), and real environment variables still win', async () => {
   const fs = await import('node:fs');
   const file = path.join(os.tmpdir(), `7heaven-test-${process.pid}.env`);
-  fs.writeFileSync(file, `MONGODB_URI=mongodb://from-file/db\nJWT_SECRET=${'f'.repeat(48)}\nHOST=127.0.0.1\nPORT=6123\nNODE_ENV=production\n`);
+  fs.writeFileSync(file, `MONGODB_URI=mongodb://from-file/db\nJWT_SECRET=${'f'.repeat(48)}\nCHAT_ENCRYPTION_KEY=${'c'.repeat(64)}\nHOST=127.0.0.1\nPORT=6123\nNODE_ENV=production\n`);
   try {
     const code = `
       const { config, validateConfig } = await import(${JSON.stringify(envModule)});

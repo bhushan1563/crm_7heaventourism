@@ -1,0 +1,30 @@
+/* The Keka-style month calendar shared by Attendance and Leave: a plain grid, each day coloured by status. */
+.hr-cal { border: 1px solid var(--border-color); border-radius: 10px; overflow: hidden; background: var(--surface); }
+.hr-cal-toolbar { display: flex; align-items: center; justify-content: center; gap: 14px; padding: 10px; border-bottom: 1px solid var(--border-color); font-size: 0.92rem; }
+.hr-cal-heads { display: grid; grid-template-columns: repeat(7, 1fr); background: var(--surface-2); border-bottom: 1px solid var(--border-color); }
+.hr-cal-heads div { padding: 6px 8px; font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); text-align: center; }
+.hr-cal-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border-top: 1px solid var(--border-color); }
+.hr-cal-week:first-of-type { border-top: 0; }
+.hr-cal-day { display: flex; flex-direction: column; gap: 4px; padding: 6px; min-height: 76px; border-left: 1px solid var(--border-color); }
+.hr-cal-day:first-child { border-left: 0; }
+.hr-cal-day.is-other { opacity: 0.4; }
+.hr-cal-num { font-size: 0.78rem; font-weight: 600; color: var(--text-secondary); }
+.hr-cal-day.is-today .hr-cal-num { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; background: var(--primary); color: #fff; }
+
+.hr-cal-tag { font-size: 0.68rem; font-weight: 700; padding: 2px 6px; border-radius: 5px; align-self: flex-start; }
+.hr-cal-tag.present { background: var(--chip-green-bg); color: var(--chip-green-fg); }
+.hr-cal-tag.half_day { background: var(--chip-amber-bg); color: var(--chip-amber-fg); }
+.hr-cal-tag.absent { background: var(--chip-red-bg); color: var(--chip-red-fg); }
+.hr-cal-tag.on_leave { background: var(--chip-blue-bg); color: var(--chip-blue-fg); }
+.hr-cal-tag.weekly_off, .hr-cal-tag.holiday { background: var(--chip-purple-bg); color: var(--chip-purple-fg); }
+.hr-cal-tag.pending { background: var(--chip-amber-bg); color: var(--chip-amber-fg); }
+.hr-cal-tag.approved { background: var(--chip-green-bg); color: var(--chip-green-fg); }
+.hr-cal-tag.rejected { background: var(--chip-red-bg); color: var(--chip-red-fg); }
+.hr-cal-tag.low { background: var(--chip-blue-bg); color: var(--chip-blue-fg); }
+.hr-cal-tag.medium { background: var(--chip-amber-bg); color: var(--chip-amber-fg); }
+.hr-cal-tag.high { background: var(--chip-red-bg); color: var(--chip-red-fg); }
+
+@media (max-width: 700px) {
+  .hr-cal-day { min-height: 54px; padding: 4px; }
+  .hr-cal-tag { font-size: 0.6rem; padding: 1px 4px; }
+}

@@ -43,9 +43,24 @@ These apply to a module until someone saves something for it on the Rights scree
 | `scanner` | everything | read | read | read |
 | `reports` | everything | read | read | read |
 | `flight_check` | everything | create, read | create, read | read |
+| `hr_onboarding` | everything | create, read | create, read | read |
+| `hr_attendance` | everything | create, read | create, read | read |
+| `hr_leave` | everything | create, read | create, read | read |
+| `hr_employees` | everything | read | read | read |
+| `hr_payroll` | everything | read | read | read |
+| `hr_reports` | everything | read | read | read |
+| `hr_announcements` | everything | read | read | read |
+| `hr_chat` | everything | create, read | create, read | read |
+| `hr_chat_admin` | everything | read | read | read |
+| `hr_settings` | everything | read | read | read |
+| `hr_tasks` | everything | read | read | read |
 <!-- rights-table:end -->
 
 This table is generated from the code. A test (`backend/test/rights-doc.test.js`) fails if it goes out of date; regenerate it with `defaultRightsTable()` from `backend/src/config/rights.js`.
+
+**`hr_chat_admin` and `hr_settings` show *read* above like every other module (the built-in fallback), but every one of their routes - reads included - asks for the *update* right, the same pattern `rights` itself uses.** So the *read* shown here never actually opens the admin chat-audit view or the HR Settings screen to anyone but an Admin by default.
+
+**`hr_tasks` follows `hr_employees`/`hr_reports`: everyone's own tasks (`GET /me`) need only *read*, but the admin board of every person's tasks (`GET /`) needs *update***, so it stays admin-only by default too.
 
 ## Every route is guarded
 

@@ -6,6 +6,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ user: { firstName: 'A', lastName: 'B', role: 'Admin' }, logout: vi.fn() }) }));
 vi.mock('../context/ThemeContext', () => ({ useTheme: () => ({ isDark: false, toggleTheme: vi.fn() }) }));
 vi.mock('./Avatar', () => ({ default: () => <span /> }));
+vi.mock('./hr/NotificationBell', () => ({ default: () => <span /> }));
 import Navbar from './Navbar';
 
 afterEach(cleanup);

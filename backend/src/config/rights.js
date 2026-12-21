@@ -15,7 +15,18 @@ export const RIGHT_MODULES = [
   'rights',
   'scanner',
   'reports',
-  'flight_check'
+  'flight_check',
+  'hr_onboarding',
+  'hr_attendance',
+  'hr_leave',
+  'hr_employees',
+  'hr_payroll',
+  'hr_reports',
+  'hr_announcements',
+  'hr_chat',
+  'hr_chat_admin',
+  'hr_settings',
+  'hr_tasks'
 ];
 
 const flagsFrom = (enabled = []) => Object.fromEntries(RIGHT_FLAGS.map((flag) => [flag, enabled.includes(flag)]));
@@ -30,7 +41,18 @@ const ROLE_DEFAULTS = {
   // Booking confirmations are cancelled, never deleted, so nobody but an Admin ever needs canDelete.
   confirmations: { Sales: [...TEAM_EDITOR, 'canDownload'], Ops: [...TEAM_EDITOR, 'canDownload'] },
   // Searching flights and saving a price alert on one's own account - not team-shared data, so no canEditOthers.
-  flight_check: { Sales: ['canRead', 'canCreate'], Ops: ['canRead', 'canCreate'] }
+  flight_check: { Sales: ['canRead', 'canCreate'], Ops: ['canRead', 'canCreate'] },
+  // HR: like flight_check, Sales/Ops use these on their own record (submit onboarding docs, check in/out, request
+  // leave, use chat) - canCreate, never canEditOthers (nobody edits a colleague's attendance/leave/chat by default).
+  // Viewer stays read-only here too, same as every other module (see rights-defaults.test.js).
+  // hr_employees/hr_payroll/hr_reports/hr_announcements are read-only for everyone by the normal canRead fallback
+  // below and stay create/update/delete-free until an Admin grants more on the Rights screen. hr_chat_admin and
+  // hr_settings are gated by canUpdate everywhere (including reads - see routes), so the canRead fallback never
+  // exposes them.
+  hr_onboarding: { Sales: ['canRead', 'canCreate'], Ops: ['canRead', 'canCreate'] },
+  hr_attendance: { Sales: ['canRead', 'canCreate'], Ops: ['canRead', 'canCreate'] },
+  hr_leave: { Sales: ['canRead', 'canCreate'], Ops: ['canRead', 'canCreate'] },
+  hr_chat: { Sales: ['canRead', 'canCreate'], Ops: ['canRead', 'canCreate'] }
 };
 
 /** Rights a role gets for a module when nothing has been stored for it. Never grants delete to anyone but Admin. */

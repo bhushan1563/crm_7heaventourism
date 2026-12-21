@@ -1,5 +1,5 @@
 import express from 'express';
-import { login, getMe, updateProfile, changePassword, setAvatar, removeAvatar } from '../controllers/authController.js';
+import { login, logout, getMe, updateProfile, changePassword, setAvatar, removeAvatar } from '../controllers/authController.js';
 import { protect } from '../middleware/auth.js';
 import { loginLimiter, passwordLimiter } from '../middleware/rateLimit.js';
 
@@ -9,6 +9,7 @@ const router = express.Router();
 const applyLoginLimiter = process.env.NODE_ENV !== 'development';
 router.post('/login', ...(applyLoginLimiter ? [loginLimiter] : []), login);
 router.get('/me', protect, getMe);
+router.post('/logout', protect, logout);
 
 // "My profile": every signed-in user can manage their own details, password and photo (no module right needed).
 router.put('/profile', protect, updateProfile);

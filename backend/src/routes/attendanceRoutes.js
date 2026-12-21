@@ -1,0 +1,19 @@
+import express from 'express';
+import { checkIn, checkOut, correctAttendance, getReport, getToday, listMine } from '../controllers/attendanceController.js';
+import { protect } from '../middleware/auth.js';
+import { checkRights } from '../middleware/checkRights.js';
+
+const router = express.Router();
+
+router.use(protect);
+
+router.post('/check-in', checkRights('hr_attendance', 'canCreate'), checkIn);
+router.post('/check-out', checkRights('hr_attendance', 'canCreate'), checkOut);
+router.get('/today', checkRights('hr_attendance', 'canRead'), getToday);
+router.get('/me', checkRights('hr_attendance', 'canRead'), listMine);
+// Everyone else's attendance, across any date range: canEditOthers (not canRead) so this stays admin-only, same
+// as the HR onboarding pending queue.
+router.get('/report', checkRights('hr_attendance', 'canEditOthers'), getReport);
+router.patch('/:id', checkRights('hr_attendance', 'canUpdate'), correctAttendance);
+
+export default router;

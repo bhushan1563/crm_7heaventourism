@@ -1,0 +1,84 @@
+import { startDbApp } from './helpers-db.js';
+import test, { before, after } from 'node:test';
+import assert from 'node:assert/strict';
+
+let app;
+let employee;
+
+const api = (path = '', opts = {}) => app.call(`/api/hr/notifications${path}`, opts);
+
+before(async () => {
+  app = await startDbApp();
+  employee = await app.makeUser('Sales', { hrStatus: 'verified' });
+});
+after(async () => {
+  await app.close();
+});
+
+test('nobody signed out can read or change notifications', async () => {
+  assert.equal((await api('')).status, 401);
+  assert.equal((await api('/x/read', { method: 'PATCH' })).status, 401);
+});
+
+test('a brand new account has no notifications', async () => {
+  const empty = (await api('', { token: employee.token })).body;
+  assert.equal(empty.success, true, empty.message);
+  assert.deepEqual(empty.data.notifications, []);
+  assert.equal(empty.data.unreadCount, 0);
+});
+
+test('an announcement notifies every other active employee, and marking it read clears the unread count', async () => {
+  const admin = await app.makeUser('Admin');
+  const posted = (await app.call('/api/hr/announcements', { method: 'POST', token: admin.token, json: { title: 'Holiday', body: 'Office closed.' } })).body;
+  assert.equal(posted.success, true, posted.message);
+
+  const mine = (await api('', { token: employee.token })).body;
+  assert.equal(mine.data.notifications.length, 1);
+  assert.equal(mine.data.notifications[0].type, 'announcement');
+  assert.equal(mine.data.unreadCount, 1);
+
+  const notificationId = mine.data.notifications[0]._id;
+  const marked = (await api(`/${notificationId}/read`, { method: 'PATCH', token: employee.token })).body;
+  assert.equal(marked.success, true, marked.message);
+
+  const after = (await api('', { token: employee.token })).body;
+  assert.equal(after.data.unreadCount, 0);
+});
+
+test('mark-all-read clears every unread notification', async () => {
+  const admin = await app.makeUser('Admin');
+  await app.call('/api/hr/announcements', { method: 'POST', token: admin.token, json: { title: 'Second', body: 'Another one.' } });
+  await app.call('/api/hr/announcements', { method: 'POST', token: admin.token, json: { title: 'Third', body: 'Yet another.' } });
+
+  const before2 = (await api('', { token: employee.token })).body;
+  assert.ok(before2.data.unreadCount >= 2);
+
+  const all = (await api('/read-all', { method: 'PATCH', token: employee.token })).body;
+  assert.equal(all.success, true, all.message);
+
+  const after2 = (await api('', { token: employee.token })).body;
+  assert.equal(after2.data.unreadCount, 0);
+});
+
+test('an incomplete push subscription is refused, a complete one is saved and can be removed', async () => {
+  const bad = (await api('/push-subscribe', { method: 'POST', token: employee.token, json: { subscription: { endpoint: 'x' } } })).body;
+  assert.equal(bad.success, false);
+  assert.match(bad.message, /incomplete/);
+
+  const good = (await api('/push-subscribe', {
+    method: 'POST',
+    token: employee.token,
+    json: { subscription: { endpoint: 'https://push.example/abc', keys: { p256dh: 'p', auth: 'a' } } }
+  })).body;
+  assert.equal(good.success, true, good.message);
+
+  const removed = (await api('/push-subscribe', { method: 'DELETE', token: employee.token, json: { endpoint: 'https://push.example/abc' } })).body;
+  assert.equal(removed.success, true, removed.message);
+});
+
+test('hostile bodies never cause a server error', async () => {
+  for (const json of [null, [], 'text', 5, { subscription: { $gt: '' } }]) {
+    const r = await app.call('/api/hr/notifications/push-subscribe', { method: 'POST', token: employee.token, json });
+    assert.ok(r.status < 500, `${JSON.stringify(json)} -> ${r.status}`);
+  }
+});

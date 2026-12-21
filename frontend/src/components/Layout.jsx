@@ -4,6 +4,7 @@ import Sidebar from './Sidebar';
 import Navbar from './Navbar';
 import ErrorBoundary from './ErrorBoundary';
 import PageLoader from './PageLoader';
+import HrChatWidget from './hr/HrChatWidget';
 import { useMediaQuery, MOBILE_NAV_QUERY } from '../hooks/useMediaQuery';
 
 export const Layout = () => {
@@ -58,6 +59,7 @@ export const Layout = () => {
           </ErrorBoundary>
         </main>
       </div>
+      <HrChatWidget />
     </div>
   );
 };

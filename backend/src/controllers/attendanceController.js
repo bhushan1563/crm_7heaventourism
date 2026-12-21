@@ -1,0 +1,152 @@
+import AttendanceModel from '../models/Attendance.js';
+import UserModel from '../models/User.js';
+import { getOrCreateHrSettings } from './hrSettingsController.js';
+import { friendlyMessage } from '../utils/errors.js';
+import { isAdminRole } from '../utils/security.js';
+
+const fail = (res, message) => res.status(200).json({ success: false, message });
+
+const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+
+/** Today's (or any moment's) calendar day in IST, "YYYY-MM-DD" - the server's own clock, never a client-supplied date. */
+export const istDateStr = (moment = new Date()) => new Date(moment.getTime() + IST_OFFSET_MS).toISOString().slice(0, 10);
+
+const istMinutesOfDay = (date) => {
+  const ist = new Date(new Date(date).getTime() + IST_OFFSET_MS);
+  return ist.getUTCHours() * 60 + ist.getUTCMinutes();
+};
+
+const minutesOf = (hhmm, fallback) => {
+  const [h, m] = String(hhmm || '').split(':').map(Number);
+  return Number.isFinite(h) && Number.isFinite(m) ? h * 60 + m : fallback;
+};
+
+/** True once the check-in time is later than the shift start plus the grace period HR Settings allows - the same
+ * policy everywhere a "late" badge is shown, never a hard-coded cutoff. */
+export const isLateCheckIn = (checkInTime, settings) => {
+  if (!checkInTime) return false;
+  const cutoff = minutesOf(settings?.shiftStart, 9 * 60 + 30) + Number(settings?.lateGraceMinutes ?? 15);
+  return istMinutesOfDay(checkInTime) > cutoff;
+};
+
+const withLateness = (record, settings) => {
+  const plain = record.toObject ? record.toObject() : record;
+  return { ...plain, isLate: isLateCheckIn(plain.checkIn?.time, settings) };
+};
+
+const place = (body) => {
+  const lat = Number(body?.lat);
+  const lng = Number(body?.lng);
+  const accuracy = Number(body?.accuracy);
+  return {
+    time: new Date(),
+    lat: Number.isFinite(lat) ? lat : null,
+    lng: Number.isFinite(lng) ? lng : null,
+    accuracy: Number.isFinite(accuracy) ? accuracy : null
+  };
+};
+
+export const checkIn = async (req, res) => {
+  try {
+    if (!isAdminRole(req.user.role) && req.user.hrStatus !== 'verified') {
+      return fail(res, 'Please complete HR onboarding and get verified before marking attendance.');
+    }
+    const date = istDateStr();
+    let record = await AttendanceModel.findOne({ user: req.user._id, date });
+    if (record?.checkIn?.time) return fail(res, 'You have already checked in today.');
+    if (!record) record = new AttendanceModel({ user: req.user._id, date });
+    record.checkIn = place(req.body);
+    await record.save();
+    res.json({ success: true, message: 'Checked in.', data: record });
+  } catch (error) {
+    fail(res, friendlyMessage(error, 'Failed to record your check-in'));
+  }
+};
+
+export const checkOut = async (req, res) => {
+  try {
+    const date = istDateStr();
+    const record = await AttendanceModel.findOne({ user: req.user._id, date });
+    if (!record?.checkIn?.time) return fail(res, 'Please check in before checking out.');
+    if (record.checkOut?.time) return fail(res, 'You have already checked out today.');
+    record.checkOut = place(req.body);
+    await record.save();
+    res.json({ success: true, message: 'Checked out.', data: record });
+  } catch (error) {
+    fail(res, friendlyMessage(error, 'Failed to record your check-out'));
+  }
+};
+
+const MONTH_PATTERN = /^\d{4}-\d{2}$/;
+
+/** The caller's own attendance for one calendar month (defaults to the current IST month). */
+export const listMine = async (req, res) => {
+  try {
+    const month = MONTH_PATTERN.test(req.query.month || '') ? req.query.month : istDateStr().slice(0, 7);
+    const records = await AttendanceModel.find({ user: req.user._id, date: { $gte: `${month}-01`, $lte: `${month}-31` } }).sort({ date: 1 });
+    const settings = await getOrCreateHrSettings();
+    res.json({ success: true, data: records.map((r) => withLateness(r, settings)) });
+  } catch (error) {
+    fail(res, friendlyMessage(error, 'Failed to load your attendance'));
+  }
+};
+
+export const getToday = async (req, res) => {
+  try {
+    const record = await AttendanceModel.findOne({ user: req.user._id, date: istDateStr() });
+    if (!record) return res.json({ success: true, data: null });
+    const settings = await getOrCreateHrSettings();
+    res.json({ success: true, data: withLateness(record, settings) });
+  } catch (error) {
+    fail(res, friendlyMessage(error, "Failed to load today's attendance"));
+  }
+};
+
+const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
+export const getReport = async (req, res) => {
+  try {
+    const { from, to, department, userId } = req.query;
+    const query = {};
+    if (from && to && DATE_PATTERN.test(from) && DATE_PATTERN.test(to)) query.date = { $gte: from, $lte: to };
+    else if (from && DATE_PATTERN.test(from)) query.date = { $gte: from };
+    else if (to && DATE_PATTERN.test(to)) query.date = { $lte: to };
+
+    if (userId) {
+      query.user = userId;
+    } else if (department) {
+      const ids = await UserModel.find({ department }).distinct('_id');
+      query.user = { $in: ids };
+    }
+
+    const records = await AttendanceModel.find(query).populate('user', 'firstName lastName email employeeId department avatar').sort({ date: -1 });
+    const settings = await getOrCreateHrSettings();
+    res.json({ success: true, data: records.map((r) => withLateness(r, settings)) });
+  } catch (error) {
+    fail(res, friendlyMessage(error, 'Failed to load the attendance report'));
+  }
+};
+
+export const correctAttendance = async (req, res) => {
+  try {
+    const record = await AttendanceModel.findById(req.params.id);
+    if (!record) return fail(res, 'Attendance record not found.');
+
+    const { checkIn: checkInUpdate, checkOut: checkOutUpdate, status, correctionNote } = req.body;
+    if (checkInUpdate !== undefined) {
+      record.checkIn = { ...record.checkIn.toObject(), ...checkInUpdate, time: checkInUpdate.time ? new Date(checkInUpdate.time) : record.checkIn.time };
+    }
+    if (checkOutUpdate !== undefined) {
+      record.checkOut = { ...record.checkOut.toObject(), ...checkOutUpdate, time: checkOutUpdate.time ? new Date(checkOutUpdate.time) : record.checkOut.time };
+    }
+    if (status !== undefined) record.status = status;
+    record.source = 'admin-correction';
+    record.correctedBy = String(req.user._id);
+    record.correctionNote = String(correctionNote || '').trim();
+
+    await record.save();
+    res.json({ success: true, message: 'Attendance record updated.', data: record });
+  } catch (error) {
+    fail(res, friendlyMessage(error, 'Failed to update the attendance record'));
+  }
+};

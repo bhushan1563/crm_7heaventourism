@@ -13,7 +13,7 @@ const mediaSchema = new mongoose.Schema(
     thumbMime: { type: String, default: '' },
     thumbSize: { type: Number, default: 0 },
     sha256: { type: String, required: true, unique: true }, // same photo uploaded twice is stored once (also under a race)
-    purpose: { type: String, enum: ['hotel', 'itinerary', 'quotation'], required: true },
+    purpose: { type: String, enum: ['hotel', 'itinerary', 'quotation', 'hr_onboarding', 'hr_chat'], required: true },
     data: { type: Buffer, required: true, select: false },
     thumb: { type: Buffer, select: false },
     lastUsedAt: { type: Date, default: Date.now }, // refreshed whenever the photo is handed out again; the clean-up grace period counts from here

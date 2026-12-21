@@ -8,7 +8,7 @@ export const mediaUrl = (token, variant = 'full') => `${API_ORIGIN}/media/${enco
  * Shrinks a photo in the browser, uploads it and returns the reference to keep on the record: { token, width, height }.
  * Throws an Error whose message can be shown to the user as it is.
  * @param {File} file
- * @param {'hotel'|'itinerary'|'quotation'} purpose which kind of record the photo is for (decides who may upload)
+ * @param {'hotel'|'itinerary'|'quotation'|'hr_onboarding'|'hr_chat'} purpose which kind of record the photo is for (decides who may upload)
  * @param {(percent: number) => void} [onProgress]
  */
 export const uploadPhoto = async (file, purpose, onProgress) => {
@@ -28,8 +28,8 @@ export const uploadPhoto = async (file, purpose, onProgress) => {
     throw new Error(getErrorMessage(error, 'The photo could not be uploaded. Please try again.'));
   }
   if (!response.data?.success) throw new Error(response.data?.message || 'The photo could not be uploaded.');
-  const { token, width, height } = response.data.data;
-  return { token, width, height };
+  const { token, width, height, mime, size } = response.data.data;
+  return { token, width, height, mime, size };
 };
 
 export const mediaService = { uploadPhoto, mediaUrl };

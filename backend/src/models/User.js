@@ -53,6 +53,59 @@ const userSchema = new mongoose.Schema({
   passwordChangedAt: {
     type: Date,
     default: null
+  },
+  // Where payroll, leave-decision and announcement mail goes, when an Admin wants it to go somewhere other than the
+  // login email (e.g. a personal address). Empty means "use the login email" - see mailer.js's resolveRecipient.
+  notificationEmail: {
+    type: String,
+    default: ''
+  },
+  // HR module: every account starts outside it. Set once an Admin verifies the onboarding submission below.
+  department: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Department',
+    default: null
+  },
+  // "EMP-<6 hex chars of _id>", assigned the moment onboarding is verified - see hrOnboardingController.js.
+  employeeId: {
+    type: String,
+    default: ''
+  },
+  hrStatus: {
+    type: String,
+    enum: ['not_started', 'pending_verification', 'verified', 'rejected'],
+    default: 'not_started'
+  },
+  // The onboarding form's answers; doc fields reference the existing Media collection by its token, not a new
+  // upload pipeline. Left empty until the person opens HR Management and submits it.
+  hrProfile: {
+    aadharNumber: { type: String, default: '' },
+    aadharDocToken: { type: String, default: '' },
+    panNumber: { type: String, default: '' },
+    panDocToken: { type: String, default: '' },
+    educationDocToken: { type: String, default: '' },
+    personalEmail: { type: String, default: '' },
+    mobile: { type: String, default: '' },
+    parentsMobile: { type: String, default: '' },
+    bloodGroup: { type: String, default: '' },
+    currentAddress: { type: String, default: '' },
+    // Collected once at onboarding so the dashboard can surface birthdays and work anniversaries without anyone
+    // re-entering them later. Both optional - older accounts onboarded before this field existed simply have none.
+    dateOfBirth: { type: Date, default: null },
+    dateOfJoining: { type: Date, default: null },
+    submittedAt: { type: Date, default: null },
+    decidedAt: { type: Date, default: null },
+    decidedBy: { type: String, default: '' },
+    rejectionReason: { type: String, default: '' }
+  },
+  // Web Push (VAPID) endpoints registered from this account's browsers/PWA tabs - see notificationController.js.
+  // One entry per device/browser; a stale endpoint is dropped the next time a push to it fails.
+  pushSubscriptions: {
+    type: [{
+      endpoint: { type: String, required: true },
+      keys: { p256dh: { type: String, required: true }, auth: { type: String, required: true } }
+    }],
+    default: []
   }
 }, {
   timestamps: true

@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import api from '../services/api';
+import { currentLocationIfEnabled } from '../utils/geolocation';
 
 const AuthContext = createContext(null);
 
@@ -63,7 +64,8 @@ export const AuthProvider = ({ children }) => {
 
   const login = async (email, password) => {
     try {
-      const res = await api.post('/auth/login', { email, password });
+      const loc = await currentLocationIfEnabled(4000);
+      const res = await api.post('/auth/login', { email, password, ...(loc || {}) });
       if (!res.data.success) {
         console.warn('Login failed:', res.data.message);
         return { success: false, message: res.data.message || 'Login failed' };
@@ -99,7 +101,14 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
-  const logout = () => {
+  const logout = async () => {
+    // Best-effort: must run while the token is still attached, and must never delay or block signing out.
+    try {
+      const loc = await currentLocationIfEnabled(4000);
+      await api.post('/auth/logout', loc || {});
+    } catch (err) {
+      console.warn('Failed to record logout location:', err.message);
+    }
     localStorage.removeItem('7heaven_token');
     localStorage.removeItem('7heaven_user');
     localStorage.removeItem('7heaven_rights');

@@ -9,6 +9,9 @@ export default defineConfig(({ mode }) => {
     define: {
       // Empty = same origin (see services/api.js).
       'process.env.REACT_APP_APIURL': JSON.stringify(env.REACT_APP_APIURL ?? ''),
+      // Empty = the "enable browser notifications" button stays hidden (see services/webPush.js); the in-app
+      // bell and email still work without it.
+      'process.env.REACT_APP_VAPID_PUBLIC_KEY': JSON.stringify(env.REACT_APP_VAPID_PUBLIC_KEY ?? ''),
       'process.env': {}
     },
     // Component and logic tests run in a simulated browser (jsdom).

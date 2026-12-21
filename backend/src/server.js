@@ -1,4 +1,5 @@
 import express from 'express';
+import http from 'http';
 import cors from 'cors';
 import helmet from 'helmet';
 import compression from 'compression';
@@ -31,6 +32,20 @@ import calendarRoutes from './routes/calendarRoutes.js';
 import clientRoutes from './routes/clientRoutes.js';
 import masterTextRoutes from './routes/masterTextRoutes.js';
 import flightCheckRoutes from './routes/flightCheckRoutes.js';
+import departmentRoutes from './routes/departmentRoutes.js';
+import hrSettingsRoutes from './routes/hrSettingsRoutes.js';
+import hrOnboardingRoutes from './routes/hrOnboardingRoutes.js';
+import attendanceRoutes from './routes/attendanceRoutes.js';
+import leaveRoutes from './routes/leaveRoutes.js';
+import employeeRoutes from './routes/employeeRoutes.js';
+import payrollRoutes from './routes/payrollRoutes.js';
+import hrReportsRoutes from './routes/hrReportsRoutes.js';
+import announcementRoutes from './routes/announcementRoutes.js';
+import dailyTaskRoutes from './routes/dailyTaskRoutes.js';
+import chatRoutes from './routes/chatRoutes.js';
+import notificationRoutes from './routes/notificationRoutes.js';
+import schedulePayslipMailer from './jobs/payslipMailer.js';
+import { initIO } from './realtime/io.js';
 import { serveMedia } from './controllers/mediaController.js';
 import { serveFinderImage } from './controllers/hotelFinderController.js';
 
@@ -75,9 +90,12 @@ app.use(
   })
 );
 
-// Browser features: the document scanner needs the camera of this origin; nothing else is used.
+// Browser features: the document scanner needs the camera of this origin, and HR attendance / login
+// check-in needs geolocation (both self-origin only); nothing else is used. This header applies to the
+// production frontend too (served from this same app below), so getting it wrong silently breaks
+// navigator.geolocation for every page, not just the API.
 app.use((req, res, next) => {
-  res.setHeader('Permissions-Policy', 'camera=(self), microphone=(), geolocation=(), payment=(), usb=()');
+  res.setHeader('Permissions-Policy', 'camera=(self), microphone=(), geolocation=(self), payment=(), usb=()');
   next();
 });
 
@@ -152,6 +170,18 @@ app.use('/api/calendar', calendarRoutes);
 app.use('/api/clients', clientRoutes);
 app.use('/api/master-text', masterTextRoutes);
 app.use('/api/flight-check', flightCheckRoutes);
+app.use('/api/hr/departments', departmentRoutes);
+app.use('/api/hr/settings', hrSettingsRoutes);
+app.use('/api/hr/onboarding', hrOnboardingRoutes);
+app.use('/api/hr/attendance', attendanceRoutes);
+app.use('/api/hr/leave', leaveRoutes);
+app.use('/api/hr/employees', employeeRoutes);
+app.use('/api/hr/payroll', payrollRoutes);
+app.use('/api/hr/reports', hrReportsRoutes);
+app.use('/api/hr/announcements', announcementRoutes);
+app.use('/api/hr/tasks', dailyTaskRoutes);
+app.use('/api/hr/chat', chatRoutes);
+app.use('/api/hr/notifications', notificationRoutes);
 app.use('/api', apiNotFound);
 
 // Serve the built frontend when it exists (monorepo single-server deployment).
@@ -191,8 +221,13 @@ const startServer = async () => {
 
     await connectDB();
     await seedDatabase();
+    schedulePayslipMailer();
 
-    const server = app.listen(config.port, config.host, () => {
+    // socket.io needs the raw http server, not the Express app, to upgrade connections to WebSockets.
+    const httpServer = http.createServer(app);
+    initIO(httpServer);
+
+    const server = httpServer.listen(config.port, config.host, () => {
       console.log(`[7Heaven] Server listening on ${config.host}:${config.port} (${config.isProduction ? 'production' : 'development'})`);
     });
 

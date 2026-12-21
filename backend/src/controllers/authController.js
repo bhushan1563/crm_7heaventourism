@@ -2,9 +2,11 @@ import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
 import UserModel from '../models/User.js';
 import RightModel from '../models/Right.js';
+import LoginEventModel from '../models/LoginEvent.js';
 import { config } from '../config/env.js';
 import { friendlyMessage } from '../utils/errors.js';
 import { MIN_PASSWORD_LENGTH } from '../utils/security.js';
+import { getOrCreateHrSettings } from './hrSettingsController.js';
 
 const generateToken = (id) =>
   jwt.sign({ id }, config.jwtSecret, { algorithm: 'HS256', expiresIn: config.jwtExpiresIn });
@@ -20,6 +22,28 @@ const publicUser = (user) => {
 const DUMMY_HASH = bcrypt.hashSync('7heaven-timing-equalizer', 10);
 
 const INVALID_CREDENTIALS = 'Invalid email or password.';
+
+// Best-effort: a login or logout must never fail because this logging step did. Off entirely when the admin has
+// turned location tracking off in HR Settings - the browser is then never asked for a location at all.
+const recordLoginEvent = async (userId, type, body, req) => {
+  try {
+    const settings = await getOrCreateHrSettings();
+    if (!settings?.locationTrackingEnabled) return;
+    const lat = Number(body?.lat);
+    const lng = Number(body?.lng);
+    const accuracy = Number(body?.accuracy);
+    await LoginEventModel.create({
+      user: userId,
+      type,
+      lat: Number.isFinite(lat) ? lat : null,
+      lng: Number.isFinite(lng) ? lng : null,
+      accuracy: Number.isFinite(accuracy) ? accuracy : null,
+      ip: req.ip || ''
+    });
+  } catch (error) {
+    console.error(`Failed to record ${type} location:`, error);
+  }
+};
 
 export const login = async (req, res) => {
   try {
@@ -52,6 +76,7 @@ export const login = async (req, res) => {
     const rights = await RightModel.find({ $or: [{ userId }, { userRole: user.role }] }).lean();
 
     res.locals.loginSucceeded = true; // tells the login rate limiter this attempt should not count against the user
+    await recordLoginEvent(user._id, 'login', req.body, req);
     res.json({
       success: true,
       token,
@@ -65,6 +90,13 @@ export const login = async (req, res) => {
     console.error('Login error:', error);
     res.status(200).json({ success: false, message: 'Server error during login. Please try again.' });
   }
+};
+
+// JWTs are stateless - this records where/when someone signed out, nothing more. The frontend calls it just
+// before discarding the token locally.
+export const logout = async (req, res) => {
+  await recordLoginEvent(req.user._id, 'logout', req.body, req);
+  res.json({ success: true });
 };
 
 export const getMe = async (req, res) => {

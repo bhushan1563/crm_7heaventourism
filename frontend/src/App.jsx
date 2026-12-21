@@ -5,6 +5,8 @@ import { ToastProvider } from './context/ToastContext';
 import { AuthProvider } from './context/AuthContext';
 import ProtectedRoute from './components/ProtectedRoute';
 import Layout from './components/Layout';
+import HrLayout from './components/hr/HrLayout';
+import HrVerifiedGate from './components/hr/HrVerifiedGate';
 import ErrorBoundary from './components/ErrorBoundary';
 import PageLoader from './components/PageLoader';
 import InstallPrompt from './components/InstallPrompt';
@@ -35,6 +37,18 @@ const RightsPage = lazyWithReload(() => import('./pages/RightsPage'));
 const MasterTextPage = lazyWithReload(() => import('./pages/MasterTextPage'));
 const MobileScannerPage = lazyWithReload(() => import('./pages/MobileScannerPage'));
 const FlightCheckPage = lazyWithReload(() => import('./pages/FlightCheckPage'));
+const HrOnboardingPage = lazyWithReload(() => import('./pages/hr/HrOnboardingPage'));
+const AdminOnboardingQueuePage = lazyWithReload(() => import('./pages/hr/AdminOnboardingQueuePage'));
+const AttendancePage = lazyWithReload(() => import('./pages/hr/AttendancePage'));
+const LeaveManagementPage = lazyWithReload(() => import('./pages/hr/LeaveManagementPage'));
+const EmployeeManagementPage = lazyWithReload(() => import('./pages/hr/EmployeeManagementPage'));
+const PayrollPage = lazyWithReload(() => import('./pages/hr/PayrollPage'));
+const HrReportsPage = lazyWithReload(() => import('./pages/hr/HrReportsPage'));
+const AnnouncementsPage = lazyWithReload(() => import('./pages/hr/AnnouncementsPage'));
+const HrSettingsPage = lazyWithReload(() => import('./pages/hr/HrSettingsPage'));
+const DailyTasksPage = lazyWithReload(() => import('./pages/hr/DailyTasksPage'));
+const ChatPage = lazyWithReload(() => import('./pages/hr/ChatPage'));
+const AdminChatAuditPage = lazyWithReload(() => import('./pages/hr/AdminChatAuditPage'));
 const NotFoundPage = lazyWithReload(() => import('./pages/NotFoundPage'));
 
 export function App() {
@@ -81,6 +95,22 @@ export function App() {
                     <Route path="/profile" element={<ProfilePage />} />
                     <Route path="/scanner" element={<MobileScannerPage />} />
                     <Route path="/flight-check" element={<FlightCheckPage />} />
+                    <Route path="*" element={<NotFoundPage />} />
+                  </Route>
+
+                  <Route path="/hr" element={<HrLayout />}>
+                    <Route index element={<HrOnboardingPage />} />
+                    <Route path="onboarding" element={<HrVerifiedGate><AdminOnboardingQueuePage /></HrVerifiedGate>} />
+                    <Route path="attendance" element={<HrVerifiedGate><AttendancePage /></HrVerifiedGate>} />
+                    <Route path="leave" element={<HrVerifiedGate><LeaveManagementPage /></HrVerifiedGate>} />
+                    <Route path="tasks" element={<HrVerifiedGate><DailyTasksPage /></HrVerifiedGate>} />
+                    <Route path="employees" element={<HrVerifiedGate><EmployeeManagementPage /></HrVerifiedGate>} />
+                    <Route path="payroll" element={<HrVerifiedGate><PayrollPage /></HrVerifiedGate>} />
+                    <Route path="reports" element={<HrVerifiedGate><HrReportsPage /></HrVerifiedGate>} />
+                    <Route path="announcements" element={<HrVerifiedGate><AnnouncementsPage /></HrVerifiedGate>} />
+                    <Route path="chat" element={<HrVerifiedGate><ChatPage /></HrVerifiedGate>} />
+                    <Route path="chat-audit" element={<HrVerifiedGate><AdminChatAuditPage /></HrVerifiedGate>} />
+                    <Route path="settings" element={<HrVerifiedGate><HrSettingsPage /></HrVerifiedGate>} />
                     <Route path="*" element={<NotFoundPage />} />
                   </Route>
                 </Route>

@@ -1,0 +1,405 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AlertCircle, ImagePlus, MessageSquarePlus, Search, Send, Smile, Users, X } from 'lucide-react';
+import { useAuth } from '../../context/AuthContext';
+import { useToast } from '../../context/ToastContext';
+import hrService from '../../services/hrService';
+import mediaService from '../../services/mediaService';
+import { getErrorMessage } from '../../services/api';
+import { getSocket } from '../../services/socket';
+import { usePresence } from '../../hooks/usePresence';
+import { API_ORIGIN } from '../../services/api';
+import PageLoader from '../../components/PageLoader';
+import Avatar from '../../components/hr/Avatar';
+import EmojiPicker from '../../components/hr/chat/EmojiPicker';
+import '../itineraries.css';
+import '../../components/hr/hrShell.css';
+
+const DAY_MS = 86400000;
+const formatTime = (iso) => new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
+const dateKeyOf = (iso) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date(iso));
+const dateLabelOf = (key) => {
+  if (key === dateKeyOf(new Date().toISOString())) return 'Today';
+  if (key === dateKeyOf(new Date(Date.now() - DAY_MS).toISOString())) return 'Yesterday';
+  const [y, m, d] = key.split('-').map(Number);
+  return new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }).format(new Date(Date.UTC(y, m - 1, d, 12)));
+};
+
+const threadLabel = (thread, myId) => {
+  if (thread.type === 'group') return thread.name || 'Group chat';
+  const other = thread.participants.find((p) => String(p._id) !== String(myId));
+  return other ? `${other.firstName} ${other.lastName}` : 'Conversation';
+};
+
+const otherParticipant = (thread, myId) => (thread.type === 'group' ? null : thread.participants.find((p) => String(p._id) !== String(myId)));
+
+const threadAvatarProps = (thread, myId) => {
+  if (thread.type === 'group') return { firstName: thread.name || 'G', lastName: '' };
+  const other = otherParticipant(thread, myId);
+  return { firstName: other?.firstName, lastName: other?.lastName, avatar: other?.avatar };
+};
+
+const NewConversation = ({ onCancel, onCreated }) => {
+  const { showToast } = useToast();
+  const [people, setPeople] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [picked, setPicked] = useState([]);
+  const [groupName, setGroupName] = useState('');
+  const [starting, setStarting] = useState(false);
+
+  useEffect(() => {
+    hrService.listChatPeople()
+      .then((res) => { if (res.success) setPeople(res.data); else setLoadError(res.message || 'The people list could not be loaded.'); })
+      .catch((err) => setLoadError(getErrorMessage(err, 'The people list could not be loaded.')))
+      .finally(() => setLoading(false));
+  }, []);
+
+  const toggle = (id) => setPicked((list) => (list.includes(id) ? list.filter((p) => p !== id) : [...list, id]));
+
+  const start = async () => {
+    if (!picked.length || starting) return;
+    setStarting(true);
+    try {
+      const isGroup = picked.length > 1;
+      const res = await hrService.createThread({
+        participantIds: picked,
+        type: isGroup ? 'group' : 'direct',
+        name: isGroup ? groupName : undefined
+      });
+      if (res.success) onCreated(res.data);
+      else showToast(res.message || 'Could not start the conversation.', 'error');
+    } catch (err) {
+      showToast(getErrorMessage(err, 'Could not start the conversation.'), 'error');
+    } finally {
+      setStarting(false);
+    }
+  };
+
+  if (loading) return <PageLoader label="Loading people…" />;
+
+  return (
+    <div className="hr-status-card">
+      <h3>New message</h3>
+      <p className="page-subtitle" style={{ margin: 0 }}>Pick one person for a direct message, or several to start a group.</p>
+      {loadError ? (
+        <div className="hr-soon" role="alert"><AlertCircle size={24} /><p>{loadError}</p></div>
+      ) : people.length === 0 ? (
+        <p className="hr-soon-tag">Nobody else is available to message yet - once a colleague's HR onboarding is verified, they will show up here.</p>
+      ) : (
+        <div className="hr-chat-people-list">
+          {people.map((p) => (
+            <label className="hr-chat-people-row" key={p._id}>
+              <Avatar firstName={p.firstName} lastName={p.lastName} avatar={p.avatar} size={30} />
+              <span>{p.firstName} {p.lastName}</span>
+              <input type="checkbox" checked={picked.includes(p._id)} onChange={() => toggle(p._id)} />
+            </label>
+          ))}
+        </div>
+      )}
+      {picked.length > 1 && (
+        <div className="form-group">
+          <label className="form-label" htmlFor="chat-group-name">Group name</label>
+          <input id="chat-group-name" className="form-input" placeholder="e.g. Marketing Team" value={groupName} onChange={(e) => setGroupName(e.target.value)} />
+        </div>
+      )}
+      <div className="page-actions">
+        <button type="button" className="btn btn-primary" disabled={!picked.length || starting} onClick={start}>
+          {starting ? 'Starting…' : picked.length > 1 ? 'Create group' : 'Start chat'}
+        </button>
+        <button type="button" className="btn btn-outline" onClick={onCancel}>Cancel</button>
+      </div>
+    </div>
+  );
+};
+
+const ReadTicks = ({ message, thread, myId }) => {
+  const others = thread.participants.filter((p) => String(p._id) !== String(myId));
+  const readCount = (message.readBy || []).filter((r) => String(r.user?._id || r.user) !== String(myId)).length;
+  const allRead = others.length > 0 && readCount >= others.length;
+  return <span className={`hr-chat-bubble-ticks ${allRead ? 'is-read' : ''}`}>{allRead ? '✓✓' : '✓'}</span>;
+};
+
+const DateSeparator = ({ dateKey }) => (
+  <div className="hr-chat-date-sep"><span>{dateLabelOf(dateKey)}</span></div>
+);
+
+const AttachmentView = ({ attachment }) => {
+  if (!attachment.mime?.startsWith('image/')) return null;
+  return (
+    <a className="hr-chat-attachment" href={`${API_ORIGIN}/media/${attachment.token}`} target="_blank" rel="noreferrer">
+      <img src={`${API_ORIGIN}/media/${attachment.token}`} alt="attachment" />
+    </a>
+  );
+};
+
+/** 1:1 and group chat. Messages are decrypted server-side for the signed-in participant only; an Admin's audit
+ * view (HR Settings) is a separate, explicitly-logged screen, not this one. */
+export const ChatPage = () => {
+  const { user, token } = useAuth();
+  const online = usePresence();
+  const [threads, setThreads] = useState([]);
+  const [activeId, setActiveId] = useState(null);
+  const [messages, setMessages] = useState([]);
+  const [text, setText] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [attachError, setAttachError] = useState('');
+  const [uploading, setUploading] = useState(false);
+  const [showEmoji, setShowEmoji] = useState(false);
+  const [starting, setStarting] = useState(false);
+  const [tab, setTab] = useState('all');
+  const [search, setSearch] = useState('');
+  const bottomRef = useRef(null);
+  const fileInputRef = useRef(null);
+
+  const loadThreads = useCallback(async () => {
+    setLoading(true);
+    setLoadError('');
+    try {
+      const res = await hrService.listThreads();
+      if (res.success) {
+        setThreads(res.data);
+        setActiveId((id) => id || res.data[0]?._id || null);
+      } else {
+        setLoadError(res.message || 'Conversations could not be loaded.');
+      }
+    } catch (err) {
+      setLoadError(getErrorMessage(err, 'Conversations could not be loaded.'));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+  useEffect(() => { loadThreads(); }, [loadThreads]);
+
+  const loadMessages = useCallback(async (threadId) => {
+    if (!threadId) return;
+    const res = await hrService.listMessages(threadId);
+    if (res.success) setMessages(res.data);
+    hrService.markThreadRead(threadId).then(() => {
+      setThreads((list) => list.map((t) => (t._id === threadId ? { ...t, unreadCount: 0 } : t)));
+    });
+  }, []);
+  useEffect(() => { loadMessages(activeId); }, [activeId, loadMessages]);
+
+  useEffect(() => { bottomRef.current?.scrollIntoView?.({ block: 'nearest' }); }, [messages]);
+
+  useEffect(() => {
+    let active = true;
+    let socket = null;
+    const onMessage = (message) => {
+      if (String(message.thread) === String(activeId)) {
+        setMessages((list) => [...list, message]);
+        hrService.markThreadRead(message.thread);
+      }
+      loadThreads();
+    };
+    Promise.resolve(getSocket(token)).then((s) => {
+      if (!s || !active) return;
+      socket = s;
+      socket.on('chat:message', onMessage);
+    });
+    return () => {
+      active = false;
+      socket?.off('chat:message', onMessage);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token, activeId]);
+
+  const send = async (e) => {
+    e.preventDefault();
+    const body = text.trim();
+    if (!body || !activeId) return;
+    setText('');
+    const res = await hrService.sendMessage(activeId, { text: body });
+    if (res.success) {
+      setMessages((list) => [...list, res.data]);
+      loadThreads();
+    }
+  };
+
+  const sendPhoto = async (file) => {
+    if (!activeId) return;
+    setAttachError('');
+    setUploading(true);
+    try {
+      const uploaded = await mediaService.uploadPhoto(file, 'hr_chat');
+      const body = text.trim();
+      const res = await hrService.sendMessage(activeId, { ...(body ? { text: body } : {}), attachments: [uploaded] });
+      if (res.success) {
+        setText('');
+        setMessages((list) => [...list, res.data]);
+        loadThreads();
+      } else {
+        setAttachError(res.message || 'The photo could not be sent.');
+      }
+    } catch (err) {
+      setAttachError(getErrorMessage(err, 'The photo could not be sent.'));
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const onPickFile = (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (file) sendPhoto(file);
+  };
+
+  const visibleThreads = useMemo(() => {
+    let list = threads;
+    if (tab === 'direct') list = list.filter((t) => t.type === 'direct');
+    if (tab === 'groups') list = list.filter((t) => t.type === 'group');
+    if (search.trim()) {
+      const q = search.trim().toLowerCase();
+      list = list.filter((t) => threadLabel(t, user?._id).toLowerCase().includes(q));
+    }
+    return list;
+  }, [threads, tab, search, user]);
+
+  const activeThread = threads.find((t) => String(t._id) === String(activeId));
+  const directCount = threads.filter((t) => t.type === 'direct').length;
+  const groupCount = threads.filter((t) => t.type === 'group').length;
+  const headOther = activeThread ? otherParticipant(activeThread, user?._id) : null;
+
+  if (loading) return <PageLoader label="Loading your conversations…" />;
+
+  let lastDateKey = null;
+
+  return (
+    <div className="hr-page">
+      <div className="page-header">
+        <div className="page-header-text">
+          <h2 className="page-title">Chat</h2>
+          <p className="page-subtitle">Messages are encrypted and visible only to the people in the conversation.</p>
+        </div>
+        <div className="page-actions">
+          <button type="button" className="btn btn-primary" onClick={() => setStarting(true)}><MessageSquarePlus size={15} /> New chat</button>
+        </div>
+      </div>
+
+      {loadError ? (
+        <div className="hr-soon" role="alert"><AlertCircle size={28} /><p>{loadError}</p></div>
+      ) : starting ? (
+        <NewConversation onCancel={() => setStarting(false)} onCreated={(thread) => { setStarting(false); setActiveId(thread._id); loadThreads(); }} />
+      ) : (
+        <div className="hr-chat-layout">
+          <div className="hr-chat-threads">
+            <div className="hr-chat-tabs">
+              <button type="button" className={`hr-chat-tab ${tab === 'all' ? 'is-active' : ''}`} onClick={() => setTab('all')}>
+                All chats<span className="hr-chat-tab-count">{threads.length}</span>
+              </button>
+              <button type="button" className={`hr-chat-tab ${tab === 'direct' ? 'is-active' : ''}`} onClick={() => setTab('direct')}>
+                Direct<span className="hr-chat-tab-count">{directCount}</span>
+              </button>
+              <button type="button" className={`hr-chat-tab ${tab === 'groups' ? 'is-active' : ''}`} onClick={() => setTab('groups')}>
+                Groups<span className="hr-chat-tab-count">{groupCount}</span>
+              </button>
+            </div>
+            <input
+              className="form-input hr-chat-search"
+              placeholder="Search people, groups…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              aria-label="Search conversations"
+            />
+            {visibleThreads.length === 0 ? (
+              <p className="hr-soon-tag">No conversations yet.</p>
+            ) : (
+              visibleThreads.map((thread) => {
+                const other = otherParticipant(thread, user?._id);
+                return (
+                  <button
+                    type="button"
+                    key={thread._id}
+                    className={`hr-chat-thread-row ${String(thread._id) === String(activeId) ? 'is-active' : ''}`}
+                    onClick={() => setActiveId(thread._id)}
+                  >
+                    <Avatar {...threadAvatarProps(thread, user?._id)} size={34} online={other ? online.has(String(other._id)) : undefined} />
+                    <span className="hr-chat-thread-main">
+                      <span className="hr-chat-thread-name">{thread.type === 'group' && <Users size={12} />} {threadLabel(thread, user?._id)}</span>
+                      <span className="hr-chat-thread-preview">{thread.lastMessagePreview || 'No messages yet'}</span>
+                    </span>
+                    <span className="hr-chat-thread-meta">
+                      {thread.lastMessageAt && <span className="hr-chat-thread-time">{formatTime(thread.lastMessageAt)}</span>}
+                      {thread.unreadCount > 0 && <span className="hr-bell-badge" style={{ position: 'static' }}>{thread.unreadCount}</span>}
+                    </span>
+                  </button>
+                );
+              })
+            )}
+          </div>
+
+          <div className="hr-chat-conversation">
+            {!activeThread ? (
+              <p className="hr-soon-tag">Pick a conversation, or start a new one.</p>
+            ) : (
+              <>
+                <div className="hr-chat-conv-head">
+                  <Avatar {...threadAvatarProps(activeThread, user?._id)} size={36} online={headOther ? online.has(String(headOther._id)) : undefined} />
+                  <span className="hr-chat-conv-head-info">
+                    <span className="hr-chat-conv-head-name">{threadLabel(activeThread, user?._id)}</span>
+                    <span className="hr-chat-conv-head-sub">
+                      {activeThread.type === 'group'
+                        ? `${activeThread.participants.length} members`
+                        : (headOther && online.has(String(headOther._id))) ? 'Online' : 'Direct message'}
+                    </span>
+                  </span>
+                  <button type="button" className="hr-chat-widget-icon-btn" aria-label="Search in conversation"><Search size={15} /></button>
+                </div>
+                <div className="hr-chat-messages">
+                  {messages.map((m) => {
+                    const mine = String(m.sender?._id || m.sender) === String(user?._id);
+                    const senderUser = activeThread.participants.find((p) => String(p._id) === String(m.sender?._id || m.sender));
+                    const dateKey = dateKeyOf(m.createdAt);
+                    const showSep = dateKey !== lastDateKey;
+                    lastDateKey = dateKey;
+                    return (
+                      <React.Fragment key={m._id}>
+                        {showSep && <DateSeparator dateKey={dateKey} />}
+                        <div className={`hr-chat-bubble-row ${mine ? 'is-mine' : ''}`}>
+                          {!mine && <Avatar firstName={m.senderName?.split(' ')[0]} lastName={m.senderName?.split(' ')[1]} avatar={senderUser?.avatar} size={26} online={online.has(String(senderUser?._id))} />}
+                          <div className={`hr-chat-bubble ${mine ? 'is-mine' : ''}`}>
+                            {!mine && activeThread.type === 'group' && <span className="hr-chat-bubble-sender">{m.senderName}</span>}
+                            {m.attachments?.map((a) => <AttachmentView attachment={a} key={a.token} />)}
+                            {m.text && <span className="hr-chat-bubble-text">{m.text}</span>}
+                            <span className="hr-chat-bubble-time">
+                              {formatTime(m.createdAt)}
+                              {mine && <ReadTicks message={m} thread={activeThread} myId={user?._id} />}
+                            </span>
+                          </div>
+                        </div>
+                      </React.Fragment>
+                    );
+                  })}
+                  <div ref={bottomRef} />
+                </div>
+                {attachError && (
+                  <p className="hr-chat-attach-error" role="alert">
+                    {attachError}
+                    <button type="button" onClick={() => setAttachError('')} aria-label="Dismiss"><X size={13} /></button>
+                  </p>
+                )}
+                <form className="hr-chat-composer" onSubmit={send}>
+                  <div className="hr-chat-composer-icons">
+                    <button type="button" className="hr-chat-composer-icon-btn" aria-label="Add emoji" onClick={() => setShowEmoji((v) => !v)}>
+                      <Smile size={18} />
+                    </button>
+                    {showEmoji && <EmojiPicker onPick={(emoji) => setText((t) => t + emoji)} onClose={() => setShowEmoji(false)} />}
+                    <button type="button" className="hr-chat-composer-icon-btn" aria-label="Attach a photo" disabled={uploading} onClick={() => fileInputRef.current?.click()}>
+                      <ImagePlus size={18} />
+                    </button>
+                    <input ref={fileInputRef} type="file" accept="image/*" hidden onChange={onPickFile} />
+                  </div>
+                  <input className="form-input" placeholder="Write a message…" value={text} onChange={(e) => setText(e.target.value)} />
+                  <button type="submit" className="hr-chat-send-btn" disabled={!text.trim()} aria-label="Send message"><Send size={16} /></button>
+                </form>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default ChatPage;

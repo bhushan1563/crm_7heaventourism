@@ -39,6 +39,17 @@ const resolveJwtSecret = () => {
   return devSecret;
 };
 
+let devChatKey;
+// AES-256-GCM key for chat messages at rest - 32 raw bytes, given as 64 hex characters. Like JWT_SECRET, a
+// temporary per-process key in development only; a restart invalidates previously-sent chat messages there.
+const resolveChatEncryptionKey = () => {
+  const key = process.env.CHAT_ENCRYPTION_KEY;
+  if (key && /^[0-9a-f]{64}$/i.test(key)) return Buffer.from(key, 'hex');
+  if (isProduction) return null;
+  devChatKey = devChatKey || crypto.randomBytes(32);
+  return devChatKey;
+};
+
 export const config = {
   isProduction,
   isVercel: Boolean(process.env.VERCEL),
@@ -67,7 +78,15 @@ export const config = {
   flightServiceTimeoutMs: int(process.env.FLIGHT_SERVICE_TIMEOUT_MS, 20000),
   // Optional first-run bootstrap: creates this Admin only when the users collection is empty.
   adminEmail: (process.env.ADMIN_EMAIL || '').trim().toLowerCase(),
-  adminPassword: process.env.ADMIN_PASSWORD || ''
+  adminPassword: process.env.ADMIN_PASSWORD || '',
+  // Chat messages are encrypted at rest with this key (see config/chatCrypto.js) - not end-to-end, so an Admin can
+  // still audit a thread. A real deployment should set CHAT_ENCRYPTION_KEY; see resolveChatEncryptionKey above.
+  chatEncryptionKey: resolveChatEncryptionKey(),
+  // Web Push (VAPID) for browser/PWA notifications when the HR tab isn't focused. Unset = push is skipped silently;
+  // in-app + email notifications still work (see utils/notify.js). Generate with `npx web-push generate-vapid-keys`.
+  vapidPublicKey: process.env.VAPID_PUBLIC_KEY || '',
+  vapidPrivateKey: process.env.VAPID_PRIVATE_KEY || '',
+  vapidSubject: process.env.VAPID_SUBJECT || 'mailto:admin@7heaven.local'
 };
 
 /**
@@ -94,6 +113,16 @@ export const validateConfig = () => {
 
   if (config.adminEmail && config.adminPassword.length < 8) {
     errors.push('ADMIN_PASSWORD must be at least 8 characters.');
+  }
+
+  if (!config.chatEncryptionKey) {
+    errors.push('CHAT_ENCRYPTION_KEY is not set. Generate one with: openssl rand -hex 32');
+  } else if (!process.env.CHAT_ENCRYPTION_KEY && !config.isProduction) {
+    warnings.push('CHAT_ENCRYPTION_KEY is not set - using a temporary key; chat messages sent before a restart become unreadable after it.');
+  }
+
+  if (!config.vapidPublicKey || !config.vapidPrivateKey) {
+    warnings.push('VAPID_PUBLIC_KEY/VAPID_PRIVATE_KEY are not set - browser push notifications are disabled; in-app and email notifications still work.');
   }
 
   if (errors.length) {
