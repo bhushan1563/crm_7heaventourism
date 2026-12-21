@@ -9,6 +9,7 @@ vi.mock('../../services/webPush', () => ({
   enableBrowserPush: vi.fn(async () => true),
   disableBrowserPush: vi.fn(async () => true)
 }));
+vi.mock('../../services/socket', () => ({ getSocketState: () => ({ connected: true, transport: 'websocket', error: '' }) }));
 vi.mock('../../services/notificationService', () => ({
   default: {
     getPrefs: vi.fn(async () => ({ success: true, data: { pushAvailable: true, hidePreview: false, devices: 1 } })),

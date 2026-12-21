@@ -109,3 +109,39 @@ test('typing hints reach only the other members; read receipts arrive live; an o
   assert.equal(String(read.thread), String(threadId));
   assert.equal(read.userId, String(lena.user._id));
 });
+
+test('live updates still connect and arrive behind a proxy that does not forward WebSocket upgrades (the production failure)', async () => {
+  const http = await import('node:http');
+  const { socketOptions } = await import('../../../frontend/src/services/socketOptions.js');
+  const { io } = await import('socket.io-client');
+  const target = new URL(app.base);
+
+  // Behaves like nginx WITHOUT `proxy_set_header Upgrade/Connection`: those hop-by-hop headers are dropped, so a
+  // WebSocket handshake never completes; ordinary HTTP (long-polling) passes through.
+  const proxy = http.createServer((req, res) => {
+    const headers = { ...req.headers };
+    delete headers.upgrade;
+    delete headers.connection;
+    const up = http.request({ host: target.hostname, port: target.port, path: req.url, method: req.method, headers }, (r) => { res.writeHead(r.statusCode, r.headers); r.pipe(res); });
+    up.on('error', () => res.destroy());
+    req.pipe(up);
+  });
+  proxy.on('upgrade', (req, socket) => socket.destroy());
+  await new Promise((resolve) => proxy.listen(0, '127.0.0.1', resolve));
+
+  const ben = await app.makeUser('Sales', { hrStatus: 'verified' });
+  const cara = await app.makeUser('Ops', { hrStatus: 'verified' });
+  const socket = io(`http://127.0.0.1:${proxy.address().port}`, socketOptions(cara.token)); // the app's own settings
+  sockets.push(socket);
+  try {
+    await new Promise((resolve, reject) => { socket.on('connect', resolve); socket.on('connect_error', reject); });
+    const created = (await app.call('/api/hr/chat/threads', { method: 'POST', token: ben.token, json: { participantIds: [String(cara.user._id)] } })).body;
+    const got = waitFor(socket, 'chat:message');
+    await app.call(`/api/hr/chat/threads/${created.data._id}/messages`, { method: 'POST', token: ben.token, json: { text: 'through the proxy' } });
+    assert.equal((await got).text, 'through the proxy');
+  } finally {
+    socket.close();
+    proxy.closeAllConnections?.();
+    await new Promise((resolve) => proxy.close(resolve));
+  }
+});

@@ -20,6 +20,11 @@ export const initIO = (httpServer) => {
     cors: { origin: config.corsOrigins?.length ? config.corsOrigins : true, methods: ['GET', 'POST'] }
   });
 
+  // Why a live connection was refused before it was even opened (bad path, bad handshake) - for the server log.
+  io.engine.on('connection_error', (err) => {
+    console.warn(`[7Heaven] Live connection refused: ${err.message} (code ${err.code})`);
+  });
+
   io.use(async (socket, next) => {
     try {
       const token = socket.handshake.auth?.token || '';
@@ -29,7 +34,8 @@ export const initIO = (httpServer) => {
       if (!user || user.deleted || !user.active) return next(new Error('Invalid session'));
       socket.userId = String(user._id);
       next();
-    } catch {
+    } catch (error) {
+      console.warn(`[7Heaven] Live connection rejected: ${error.name === 'TokenExpiredError' ? 'session expired' : 'invalid session'}`);
       next(new Error('Invalid session'));
     }
   });

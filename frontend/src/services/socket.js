@@ -1,4 +1,5 @@
 import { API_ORIGIN } from './api';
+import { socketOptions } from './socketOptions';
 
 // One socket per session, connected lazily the first time something needs it (the notification bell, the chat
 // page, the sidebar badge...). The socket.io-client library itself is dynamically imported so it never bloats the
@@ -12,6 +13,8 @@ import { API_ORIGIN } from './api';
 let socket = null;
 let socketToken = '';
 let ioFactoryPromise = null;
+let lastError = '';
+let warned = false;
 
 const loadIOFactory = () => {
   ioFactoryPromise = ioFactoryPromise || import('socket.io-client').then((mod) => mod.io);
@@ -29,19 +32,27 @@ export const getSocket = async (token) => {
     const io = await loadIOFactory();
     // Another caller may have created it while the library was loading.
     if (socket && socketToken === token) return socket;
-    socket = io(API_ORIGIN || undefined, {
-      auth: { token },
-      autoConnect: true,
-      reconnection: true,
-      reconnectionDelayMax: 5000,
-      transports: ['websocket', 'polling']
+    socket = io(API_ORIGIN || undefined, socketOptions(token));
+    lastError = '';
+    // Diagnostics only (never the token or any message): why the live connection is not up, in the browser console.
+    socket.on('connect_error', (err) => {
+      lastError = err?.message || 'connection error';
+      if (!warned) { warned = true; console.warn(`[7Heaven] Live updates could not connect: ${lastError}`); }
     });
+    socket.on('connect', () => { lastError = ''; warned = false; });
     return socket;
   } catch {
     socketToken = '';
     return null;
   }
 };
+
+/** For the notification settings panel: is the live connection up, how, and the last reason it was not. */
+export const getSocketState = () => ({
+  connected: Boolean(socket?.connected),
+  transport: socket?.connected ? socket.io?.engine?.transport?.name || '' : '',
+  error: lastError
+});
 
 export const disconnectSocket = () => {
   if (socket) socket.disconnect();

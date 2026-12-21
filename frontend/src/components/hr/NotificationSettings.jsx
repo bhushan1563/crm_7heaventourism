@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { BellRing, CheckCircle2, ShieldAlert } from 'lucide-react';
 import notificationService from '../../services/notificationService';
 import { getPushState, enableBrowserPush, disableBrowserPush } from '../../services/webPush';
+import { getSocketState } from '../../services/socket';
 import './hrShell.css';
 
 const IOS_STEPS = [
@@ -19,6 +20,11 @@ export const NotificationSettings = () => {
   const [prefs, setPrefs] = useState({ pushAvailable: true, hidePreview: false, devices: 0 });
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
+  const [live, setLive] = useState(getSocketState());
+  useEffect(() => {
+    const timer = setInterval(() => setLive(getSocketState()), 1500);
+    return () => clearInterval(timer);
+  }, []);
 
   const refresh = useCallback(async () => {
     setPush(await getPushState());
@@ -73,6 +79,9 @@ export const NotificationSettings = () => {
 
   return (
     <div className="hr-notif-settings" aria-label="Notification settings">
+      <span className={`hr-notif-state ${live.connected ? 'is-on' : 'is-bad'}`} data-testid="live-status">
+        Live updates: {live.connected ? `connected${live.transport ? ` (${live.transport})` : ''}` : live.error ? `not connected - ${live.error}` : 'connecting…'}
+      </span>
       <span className={`hr-notif-state ${tone}`}>{push.state === 'on' ? <CheckCircle2 size={15} /> : push.state === 'blocked' || push.state === 'unsupported' ? <ShieldAlert size={15} /> : <BellRing size={15} />} {label}</span>
 
       {push.state === 'install' && (
