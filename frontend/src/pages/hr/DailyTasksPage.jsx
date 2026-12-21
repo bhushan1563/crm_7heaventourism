@@ -6,6 +6,7 @@ import hrService from '../../services/hrService';
 import { getErrorMessage } from '../../services/api';
 import { formatLongDate } from '../../utils/dateHelper';
 import PageLoader from '../../components/PageLoader';
+import { TaskHistory, TaskUpdatePanel, CommentsToggle } from '../../components/hr/TaskThread';
 import '../itineraries.css';
 import '../../components/hr/hrShell.css';
 import '../../components/hr/hrCalendar.css';
@@ -34,13 +35,26 @@ const MyTasks = () => {
   }, []);
   useEffect(() => { load(); }, [load]);
 
-  const setStatus = async (task, status) => {
+  // Choosing a new status (or "Add comment") opens a small box for an optional comment; nothing is saved until Save is pressed.
+  const [editing, setEditing] = useState(null); // { id, status }
+  const [openHistory, setOpenHistory] = useState({});
+  const [saving, setSaving] = useState(false);
+  const save = async (task, comment) => {
+    setSaving(true);
     try {
-      const res = await hrService.updateTaskStatus(task._id, status);
-      if (res.success) setTasks((list) => list.map((t) => (t._id === task._id ? res.data : t)));
-      else showToast(res.message || 'Could not update the task.', 'error');
+      const res = await hrService.updateTaskStatus(task._id, editing.status, comment.trim());
+      if (res.success) {
+        setTasks((list) => list.map((t) => (t._id === task._id ? res.data : t)));
+        setOpenHistory((o) => ({ ...o, [task._id]: true }));
+        setEditing(null);
+        showToast(res.message || 'Task updated.', 'success');
+      } else {
+        showToast(res.message || 'Could not update the task.', 'error');
+      }
     } catch (err) {
       showToast(getErrorMessage(err, 'Could not update the task.'), 'error');
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -61,25 +75,35 @@ const MyTasks = () => {
             <thead><tr><th>Task</th><th>Due</th><th>Priority</th><th>Assigned by</th><th>Status</th></tr></thead>
             <tbody>
               {tasks.map((task) => (
-                <tr key={task._id}>
-                  <td>
-                    <strong>{task.title}</strong>
-                    {task.description && <div className="hr-soon-tag" style={{ marginTop: 4 }}>{task.description}</div>}
-                  </td>
-                  <td>{task.dueDate ? formatLongDate(task.dueDate) : '—'}</td>
-                  <td><span className={`hr-cal-tag ${task.priority}`}>{PRIORITY_LABEL[task.priority]}</span></td>
-                  <td>{task.assignedByName}</td>
-                  <td>
-                    <select
-                      className="form-select"
-                      value={task.status}
-                      aria-label={`Status for ${task.title}`}
-                      onChange={(e) => setStatus(task, e.target.value)}
-                    >
-                      {Object.entries(STATUS_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-                    </select>
-                  </td>
-                </tr>
+                <React.Fragment key={task._id}>
+                  <tr>
+                    <td>
+                      <strong>{task.title}</strong>
+                      {task.description && <div className="hr-soon-tag" style={{ marginTop: 4 }}>{task.description}</div>}
+                      <CommentsToggle count={(task.history || []).filter((h) => h.comment).length} open={Boolean(openHistory[task._id])} onToggle={() => setOpenHistory((o) => ({ ...o, [task._id]: !o[task._id] }))} />
+                    </td>
+                    <td>{task.dueDate ? formatLongDate(task.dueDate) : '—'}</td>
+                    <td><span className={`hr-cal-tag ${task.priority}`}>{PRIORITY_LABEL[task.priority]}</span></td>
+                    <td>{task.assignedByName}</td>
+                    <td>
+                      <select
+                        className="form-select"
+                        value={editing?.id === task._id ? editing.status : task.status}
+                        aria-label={`Status for ${task.title}`}
+                        onChange={(e) => (e.target.value === task.status ? setEditing(null) : setEditing({ id: task._id, status: e.target.value }))}
+                      >
+                        {Object.entries(STATUS_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                      </select>
+                      <button type="button" className="hr-task-comments-btn" style={{ marginTop: 6 }} onClick={() => setEditing({ id: task._id, status: task.status })}>Add comment</button>
+                    </td>
+                  </tr>
+                  {editing?.id === task._id && (
+                    <tr className="hr-task-extra"><td colSpan={5}><TaskUpdatePanel task={task} status={editing.status} saving={saving} onCancel={() => setEditing(null)} onSave={(comment) => save(task, comment)} /></td></tr>
+                  )}
+                  {openHistory[task._id] && (task.history || []).length > 0 && (
+                    <tr className="hr-task-extra"><td colSpan={5}><TaskHistory history={task.history} /></td></tr>
+                  )}
+                </React.Fragment>
               ))}
             </tbody>
           </table>
@@ -203,7 +227,8 @@ const AdminTaskBoard = ({ refreshKey }) => {
             <thead><tr><th>Task</th><th>Assigned to</th><th>Due</th><th>Priority</th><th>Status</th><th /></tr></thead>
             <tbody>
               {tasks.map((task) => (
-                <tr key={task._id}>
+                <React.Fragment key={task._id}>
+                <tr>
                   <td>{task.title}</td>
                   <td>{task.assignedTo ? `${task.assignedTo.firstName} ${task.assignedTo.lastName}` : '—'}</td>
                   <td>{task.dueDate ? formatLongDate(task.dueDate) : '—'}</td>
@@ -211,6 +236,10 @@ const AdminTaskBoard = ({ refreshKey }) => {
                   <td>{task.status === 'done' ? <span className="hr-cal-tag present"><CheckCircle2 size={12} /> Done</span> : STATUS_LABEL[task.status]}</td>
                   <td><button type="button" className="btn btn-outline btn-sm" onClick={() => remove(task)}><Trash2 size={13} /></button></td>
                 </tr>
+                {(task.history || []).length > 0 && (
+                  <tr className="hr-task-extra"><td colSpan={6}><details><summary className="hr-task-comments-btn">Updates and comments ({task.history.length})</summary><TaskHistory history={task.history} /></details></td></tr>
+                )}
+                </React.Fragment>
               ))}
             </tbody>
           </table>

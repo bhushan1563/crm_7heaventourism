@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { formatMinutes } from '../../utils/duration';
 import { AlertCircle, CalendarDays, Clock, RefreshCw, Table2 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import hrService from '../../services/hrService';
 import { getErrorMessage } from '../../services/api';
+import { getSocket } from '../../services/socket';
 import { addMonths, todayIso } from '../../utils/calendarGrid';
 import { formatLongDate } from '../../utils/dateHelper';
 import HrMonthCalendar from '../../components/hr/HrMonthCalendar';
@@ -14,6 +16,8 @@ import '../../components/hr/hrShell.css';
 
 const STATUS_LABEL = { present: 'Present', half_day: 'Half day', absent: 'Absent', on_leave: 'On leave', weekly_off: 'Weekly off', holiday: 'Holiday' };
 
+// "Late" plus how late: "Late by 1h 25m" (counted from the shift start). Older records without the figure just say "Late".
+const LateBadge = ({ minutes }) => <span className="hr-cal-tag high" style={{ marginLeft: 6 }}>{minutes > 0 ? `Late by ${formatMinutes(minutes)}` : 'Late'}</span>;
 const formatTime = (iso) => (iso ? new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' }).format(new Date(iso)) : '—');
 
 const MyAttendance = () => {
@@ -37,6 +41,30 @@ const MyAttendance = () => {
     }
   }, []);
   useEffect(() => { load(anchor.slice(0, 7)); }, [anchor, load]);
+
+  // The person's leave (approved, and still-pending requests) so it shows on the calendar - including days in the future, which
+  // have no attendance record yet. Refreshed the moment a decision arrives.
+  const { token } = useAuth();
+  const [leaves, setLeaves] = useState([]);
+  const loadLeaves = useCallback(async () => {
+    try {
+      const res = await hrService.getMyLeave();
+      if (res?.success) setLeaves(res.data);
+    } catch { /* the calendar just shows attendance without it */ }
+  }, []);
+  useEffect(() => { loadLeaves(); }, [loadLeaves]);
+  useEffect(() => {
+    let active = true;
+    let socket = null;
+    const onNotification = (n) => { if (n?.type === 'leave_decided') loadLeaves(); };
+    Promise.resolve(getSocket(token)).then((s) => {
+      if (!s || !active) return;
+      socket = s;
+      socket.on('notification', onNotification);
+    });
+    return () => { active = false; socket?.off('notification', onNotification); };
+  }, [token, loadLeaves]);
+  const leaveOn = (iso) => leaves.find((l) => l.fromDate <= iso && l.toDate >= iso && (l.status === 'approved' || l.status === 'pending'));
 
   const byDate = Object.fromEntries(records.map((r) => [r.date, r]));
   const isSunday = (iso) => new Date(`${iso}T00:00:00Z`).getUTCDay() === 0;
@@ -64,6 +92,11 @@ const MyAttendance = () => {
             const record = byDate[iso];
             if (record) return <span className={`hr-cal-tag ${record.status}`}>{STATUS_LABEL[record.status]}</span>;
             if (isSunday(iso)) return <span className="hr-cal-tag weekly_off">Weekly off</span>;
+            const leave = leaveOn(iso);
+            if (leave) {
+              const approved = leave.status === 'approved';
+              return <span className={`hr-cal-tag ${approved ? 'on_leave' : 'pending'}`} title={`${leave.type} leave - ${approved ? 'approved' : 'waiting for approval'}`}>{approved ? 'On leave' : 'Leave pending'}</span>;
+            }
             return null;
           }}
         />
@@ -79,7 +112,7 @@ const MyAttendance = () => {
                   <td>{formatLongDate(r.date)}</td>
                   <td>
                     {formatTime(r.checkIn?.time)}
-                    {r.isLate && <span className="hr-cal-tag high" style={{ marginLeft: 6 }}>Late</span>}
+                    {r.isLate && <LateBadge minutes={r.lateByMinutes} />}
                   </td>
                   <td>{formatTime(r.checkOut?.time)}</td>
                   <td><span className={`hr-cal-tag ${r.status}`}>{STATUS_LABEL[r.status]}</span></td>
@@ -160,7 +193,7 @@ const AdminReport = () => {
                   <td>{r.user ? `${r.user.firstName} ${r.user.lastName}` : '—'}</td>
                   <td>
                     {formatTime(r.checkIn?.time)}
-                    {r.isLate && <span className="hr-cal-tag high" style={{ marginLeft: 6 }}>Late</span>}
+                    {r.isLate && <LateBadge minutes={r.lateByMinutes} />}
                   </td>
                   <td>{formatTime(r.checkOut?.time)}</td>
                   <td>

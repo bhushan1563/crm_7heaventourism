@@ -26,6 +26,7 @@ export const hrService = {
   updateEmployee: async (id, payload) => (await api.patch(`/hr/employees/${id}`, payload)).data,
 
   generatePayslip: async (payload) => (await api.post('/hr/payroll', payload)).data,
+  getPayslipForm: async (userId) => (await api.get('/hr/payroll/form', { params: userId ? { userId } : {} })).data,
   listPayslips: async (userId) => (await api.get('/hr/payroll', { params: userId ? { userId } : {} })).data,
   emailPayslip: async (id) => (await api.post(`/hr/payroll/${id}/email`)).data,
 
@@ -55,12 +56,14 @@ export const hrService = {
   updateThread: async (threadId, payload) => (await api.patch(`/hr/chat/threads/${threadId}`, payload)).data,
   adminListThreads: async () => (await api.get('/hr/chat/admin/threads')).data,
   adminListMessages: async (threadId) => (await api.get(`/hr/chat/admin/threads/${threadId}/messages`)).data,
+  adminDeleteThread: async (threadId) => (await api.delete(`/hr/chat/admin/threads/${threadId}`)).data,
+  adminDeleteMessage: async (threadId, messageId) => (await api.delete(`/hr/chat/admin/threads/${threadId}/messages/${messageId}`)).data,
 
   getMyTasks: async () => (await api.get('/hr/tasks/me')).data,
   listAllTasks: async (params) => (await api.get('/hr/tasks', { params })).data,
   createTask: async (payload) => (await api.post('/hr/tasks', payload)).data,
   updateTask: async (id, payload) => (await api.patch(`/hr/tasks/${id}`, payload)).data,
-  updateTaskStatus: async (id, status) => (await api.patch(`/hr/tasks/${id}/status`, { status })).data,
+  updateTaskStatus: async (id, status, comment) => (await api.patch(`/hr/tasks/${id}/status`, { status, ...(comment ? { comment } : {}) })).data,
   deleteTask: async (id) => (await api.delete(`/hr/tasks/${id}`)).data
 };
 

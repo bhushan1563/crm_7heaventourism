@@ -164,6 +164,13 @@ try {
   const dupes = ((await pa.text()).match(/Yes, give me/g) || []).length;
   check('no duplicate message', dupes >= 1 && (await pa.eval(`[...document.querySelectorAll('.hr-chat-bubble-text')].filter((e) => e.innerText.includes('Yes, give me')).length`)) === 1);
 
+  // --- a run of messages from one person lines up (the first has the avatar; the rest keep its space), on a laptop-size screen
+  for (const t of ['run one', 'run two', 'run three']) await api(`/threads/${TID}/messages`, { method: 'POST', token: B.token, json: { text: t } });
+  await until('run on A', async () => (await pa.text()).includes('run three'), 6000);
+  await sleep(600);
+  const edges = JSON.parse(await pa.eval(`JSON.stringify([...document.querySelectorAll('.hr-chat-bubble-row:not(.is-mine) .hr-chat-bubble')].slice(-3).map((e) => Math.round(e.getBoundingClientRect().left)))`));
+  check('a run of messages from one person lines up on the left (no shifted bubbles)', edges.length === 3 && edges.every((x) => Math.abs(x - edges[0]) <= 1), JSON.stringify(edges));
+
   // --- while A is reading the conversation, a new message (text, then a photo with no caption) must leave no unread badge behind
   await api(`/threads/${TID}/messages`, { method: 'POST', token: B.token, json: { text: 'badge check' } });
   await until('badge-check text on A', async () => (await pa.text()).includes('badge check'), 6000);
@@ -307,6 +314,20 @@ try {
   await pb.goto(`${BASE}/hr`); await sleep(2500);
   await app.call('/api/hr/announcements', { method: 'POST', token: Admin.token, json: { title: 'Office closed Friday', body: 'Diwali holiday.' } });
   check('an announcement pops up live for an employee', await until('announce popup', async () => (await pb.eval(`document.querySelector('.hr-popup') ? document.querySelector('.hr-popup').innerText : ''`)).includes('Office closed Friday'), 6000).then(() => true).catch(() => false));
+
+  // --- an employee requests leave: the Admin (who has the app open on another page) gets a live popup, and the Leave page lists it
+  const leaveRes = (await app.call('/api/hr/leave', { method: 'POST', token: B.token, json: { type: 'casual', fromDate: '2027-01-12', toDate: '2027-01-13', reason: 'Family function' } })).body;
+  check('(setup) an employee requests leave', leaveRes.success === true, leaveRes.message || '');
+  const allPopups = `[...document.querySelectorAll('.hr-popup')].map((p) => p.innerText.replace(/\\n/g, ' / ')).join(' || ')`;
+  const gotLeavePopup = await until('leave popup', async () => /casual leave.*tap to review/i.test(await pAdmin.eval(allPopups)), 6000).then(() => true).catch(() => false);
+  check('the Admin gets a live popup for the leave request', gotLeavePopup, gotLeavePopup ? '' : `popups: ${await pAdmin.eval(allPopups)} | url ${await pAdmin.eval('location.pathname')}`);
+  const leavePop = await pAdmin.eval(allPopups);
+  check('...naming who asked and for what', /Bhavna/.test(leavePop) && /Casual leave/.test(leavePop), leavePop);
+  await pAdmin.eval(`[...document.querySelectorAll('.hr-popup')].find((p) => /casual leave/i.test(p.innerText))?.querySelector('.btn-primary')?.click(); true`);
+  await until('leave page', async () => (await pAdmin.eval('location.pathname')) === '/hr/leave', 8000).catch(() => {});
+  check('tapping View opens the Leave page with the request waiting for approval', await until('request listed', async () => /Bhavna/.test(await pAdmin.text()) && /Family function/.test(await pAdmin.text()), 8000).then(() => true).catch(() => false));
+  check('"Earned" is not offered as a leave type', !(await pAdmin.eval(`[...document.querySelectorAll('select option')].some((o) => o.textContent.trim() === 'Earned')`)));
+  await pAdmin.goto(`${BASE}/hr`); await sleep(1500);
 
   const E = await app.makeUser('Sales', { firstName: 'Esha', lastName: 'Newjoiner' });
   const up = async () => (await app.call(mediaPath('hr_onboarding'), { method: 'POST', token: E.token, form: photoForm({ image: fakeImage.jpeg(800, 600, 1000) }) })).body.data.token;

@@ -12,7 +12,18 @@ const dailyTaskSchema = new mongoose.Schema(
     dueDate: { type: String, default: '' }, // "YYYY-MM-DD", IST - optional
     priority: { type: String, enum: ['low', 'medium', 'high'], default: 'medium' },
     status: { type: String, enum: ['pending', 'in_progress', 'done', 'cancelled'], default: 'pending' },
-    completedAt: { type: Date, default: null }
+    completedAt: { type: Date, default: null },
+    // Every status change and comment, oldest first: who, when, from -> to, and what they wrote (a comment can also be
+    // added without changing the status).
+    history: [{
+      _id: false,
+      at: { type: Date, default: Date.now },
+      by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+      byName: { type: String, default: '' },
+      fromStatus: { type: String, default: '' },
+      toStatus: { type: String, default: '' },
+      comment: { type: String, default: '' }
+    }]
   },
   { timestamps: true }
 );

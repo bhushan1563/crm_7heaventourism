@@ -1,16 +1,18 @@
 import React from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 const h = vi.hoisted(() => ({ user: { _id: 'u1', firstName: 'Asha', lastName: 'Rao', role: 'Sales' }, showToast: vi.fn() }));
-vi.mock('../../context/AuthContext', () => ({ useAuth: () => ({ user: h.user }) }));
+const sock = vi.hoisted(() => ({ handlers: {} }));
+vi.mock('../../context/AuthContext', () => ({ useAuth: () => ({ user: h.user, token: 'tok' }) }));
+vi.mock('../../services/socket', () => ({ getSocket: async () => ({ on: (n, f) => { sock.handlers[n] = f; }, off: () => {} }) }));
 vi.mock('../../context/ToastContext', () => ({ useToast: () => ({ showToast: h.showToast }) }));
 vi.mock('../../services/api', () => ({ getErrorMessage: (e, fallback) => e?.message || fallback, default: {} }));
 vi.mock('../../utils/geolocation', () => ({ currentLocationIfEnabled: vi.fn().mockResolvedValue(null) }));
 vi.mock('../../services/hrService', () => ({
-  default: { getTodayAttendance: vi.fn(), checkIn: vi.fn(), checkOut: vi.fn(), getMyAttendance: vi.fn(), getAttendanceReport: vi.fn(), correctAttendance: vi.fn() }
+  default: { getTodayAttendance: vi.fn(), checkIn: vi.fn(), checkOut: vi.fn(), getMyAttendance: vi.fn(), getAttendanceReport: vi.fn(), correctAttendance: vi.fn(), getMyLeave: vi.fn() }
 }));
 
 import hrService from '../../services/hrService';
@@ -24,6 +26,8 @@ beforeEach(() => {
   h.user = { _id: 'u1', firstName: 'Asha', lastName: 'Rao', role: 'Sales' };
   hrService.getTodayAttendance.mockResolvedValue({ success: true, data: null });
   hrService.getMyAttendance.mockResolvedValue({ success: true, data: [] });
+  hrService.getMyLeave.mockResolvedValue({ success: true, data: [] });
+  sock.handlers = {};
 });
 afterEach(cleanup);
 
@@ -85,9 +89,34 @@ describe('an Admin', () => {
   it('flags a late check-in on the team report', async () => {
     hrService.getAttendanceReport.mockResolvedValue({
       success: true,
-      data: [{ _id: 'r2', date: '2026-12-15', status: 'present', user: { firstName: 'Asha', lastName: 'Rao' }, checkIn: { time: '2026-12-15T06:00:00Z' }, checkOut: { time: null }, isLate: true }]
+      data: [{ _id: 'r2', date: '2026-12-15', status: 'present', user: { firstName: 'Asha', lastName: 'Rao' }, checkIn: { time: '2026-12-15T06:00:00Z' }, checkOut: { time: null }, isLate: true, lateByMinutes: 85 }]
     });
     show();
-    expect(await screen.findByText('Late')).toBeInTheDocument();
+    expect(await screen.findByText('Late by 1h 25m')).toBeInTheDocument();
+  });
+});
+
+describe('leave on the attendance calendar', () => {
+  const month = () => new Date().toISOString().slice(0, 7);
+  // a day of this month that is not a Sunday (Sundays show "Weekly off" whatever else is booked)
+  const weekday = (from) => { let d = from; while (new Date(`${month()}-${String(d).padStart(2, '0')}T00:00:00Z`).getUTCDay() === 0) d += 1; return `${month()}-${String(d).padStart(2, '0')}`; };
+  const leave = (over) => ({ _id: 'l1', type: 'casual', fromDate: weekday(9), toDate: weekday(9), status: 'approved', ...over });
+
+  it('shows approved leave days as "On leave" - including days that have no attendance record yet - and pending ones as "Leave pending"', async () => {
+    hrService.getMyLeave.mockResolvedValue({ success: true, data: [leave(), leave({ _id: 'l2', fromDate: weekday(20), toDate: weekday(20), status: 'pending' }), leave({ _id: 'l3', fromDate: weekday(24), toDate: weekday(24), status: 'rejected' })] });
+    show();
+    await waitFor(() => expect(screen.getAllByText('On leave').length).toBeGreaterThanOrEqual(1));
+    expect(screen.getAllByText('Leave pending')).toHaveLength(1);
+    expect(document.querySelectorAll('.hr-cal-tag.pending')).toHaveLength(1);
+  });
+
+  it('adds a newly approved leave to the calendar as soon as the decision arrives, without a refresh', async () => {
+    hrService.getMyLeave.mockResolvedValueOnce({ success: true, data: [] });
+    show();
+    await waitFor(() => expect(sock.handlers.notification).toBeTypeOf('function'));
+    expect(screen.queryByText('On leave')).not.toBeInTheDocument();
+    hrService.getMyLeave.mockResolvedValue({ success: true, data: [leave({ fromDate: weekday(15), toDate: weekday(15) })] });
+    await act(async () => { sock.handlers.notification({ type: 'leave_decided' }); });
+    expect(await screen.findByText('On leave')).toBeInTheDocument();
   });
 });

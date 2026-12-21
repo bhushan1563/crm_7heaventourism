@@ -3,6 +3,7 @@ import PayslipModel from '../models/Payslip.js';
 import HrSettingsModel, { HR_SETTINGS_KEY } from '../models/HrSettings.js';
 import { sendMail, resolveRecipient, getAppUrl } from '../config/mailer.js';
 import { appLinkHtml } from '../utils/appUrl.js';
+import { linesOfPayslip, DEFAULT_COMPONENTS, linesFromLegacy } from '../utils/payslipLines.js';
 import UserModel from '../models/User.js';
 import { createOrUpdatePayslip } from '../controllers/payrollController.js';
 
@@ -42,9 +43,7 @@ export const generateDuePayslips = async (now = new Date()) => {
       userId,
       month,
       year,
-      earnings: previous.earnings,
-      contributions: previous.contributions,
-      deductions: previous.deductions,
+      lines: linesOfPayslip(previous), // the same lines (including any the company added) carried forward
       actor: SYSTEM_ACTOR
     });
     generated += 1;
@@ -54,6 +53,12 @@ export const generateDuePayslips = async (now = new Date()) => {
   // switched it on in HR Settings. (Without it, a new employee's first payslip is typed in on the Payroll screen.)
   const defaults = settings?.payslip?.defaultStructure;
   if (defaults?.enabled) {
+    // the company's own lines with their default amounts; failing that the old fixed default amounts
+    const stored = settings?.payslip?.components;
+    const legacy = linesFromLegacy({ earnings: defaults.earnings?.toObject?.() || defaults.earnings, contributions: defaults.contributions?.toObject?.() || defaults.contributions, deductions: defaults.deductions?.toObject?.() || defaults.deductions });
+    const defaultLines = stored && stored.length
+      ? stored.map((c) => ({ key: c.key, label: c.label, kind: c.kind, amount: Number(c.defaultAmount) || 0 }))
+      : legacy;
     const have = new Set(userIds.map(String));
     const people = await UserModel.find({ hrStatus: 'verified', active: true, deleted: false }).select('_id');
     for (const person of people) {
@@ -62,9 +67,7 @@ export const generateDuePayslips = async (now = new Date()) => {
         userId: person._id,
         month,
         year,
-        earnings: defaults.earnings?.toObject?.() || defaults.earnings,
-        contributions: defaults.contributions?.toObject?.() || defaults.contributions,
-        deductions: defaults.deductions?.toObject?.() || defaults.deductions,
+        lines: defaultLines,
         actor: { id: '', name: 'Automatic (default salary structure)' }
       });
       generated += 1;

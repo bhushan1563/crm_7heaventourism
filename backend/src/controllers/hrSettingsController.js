@@ -31,10 +31,16 @@ export const getLocationFlag = async (req, res) => {
   }
 };
 
+/** The settings as sent to the screen: the SMTP password itself never leaves the server, only whether one is saved. */
+const withPasswordFlag = async (settings) => {
+  const withPass = await HrSettingsModel.findOne({ key: HR_SETTINGS_KEY }).select('+smtp.pass').lean();
+  return { ...settings.toObject(), smtp: { ...settings.toObject().smtp, pass: undefined, hasPassword: Boolean(withPass?.smtp?.pass) } };
+};
+
 export const getHrSettings = async (req, res) => {
   try {
     const settings = await getOrCreateHrSettings();
-    res.json({ success: true, data: settings });
+    res.json({ success: true, data: await withPasswordFlag(settings) });
   } catch (error) {
     fail(res, friendlyMessage(error, 'Failed to load HR settings'));
   }
@@ -49,7 +55,22 @@ export const updateHrSettings = async (req, res) => {
     if (shiftEnd !== undefined) update.shiftEnd = shiftEnd;
     if (lateGraceMinutes !== undefined) update.lateGraceMinutes = lateGraceMinutes;
     if (payslipDrawDay !== undefined) update.payslipDrawDay = payslipDrawDay;
-    if (smtp !== undefined) update.smtp = smtp;
+    if (smtp !== undefined) {
+      if (!smtp || typeof smtp !== 'object' || Array.isArray(smtp)) return fail(res, 'The email settings are not valid.');
+      // Field by field (never the whole block): sending the form without a password must keep the saved one.
+      const text = (v) => String(v ?? '').trim();
+      for (const key of ['host', 'user', 'fromAddress', 'fromName', 'pass']) {
+        if (smtp[key] !== undefined && typeof smtp[key] !== 'string') return fail(res, 'The email settings are not valid.');
+      }
+      for (const key of ['host', 'user', 'fromAddress', 'fromName']) if (smtp[key] !== undefined) update[`smtp.${key}`] = text(smtp[key]).slice(0, 200);
+      if (smtp.port !== undefined) {
+        const port = Number(smtp.port);
+        if (!Number.isInteger(port) || port < 1 || port > 65535) return fail(res, 'The port must be a number between 1 and 65535 (587 for most providers).');
+        update['smtp.port'] = port;
+      }
+      if (smtp.secure !== undefined) update['smtp.secure'] = Boolean(smtp.secure);
+      if (typeof smtp.pass === 'string' && smtp.pass !== '') update['smtp.pass'] = smtp.pass.replace(/\s+/g, ''); // Google shows App passwords in groups of four letters
+    }
     if (locationTrackingEnabled !== undefined) update.locationTrackingEnabled = Boolean(locationTrackingEnabled);
     if (appUrl !== undefined) {
       const cleaned = cleanAppUrl(appUrl);
@@ -62,6 +83,7 @@ export const updateHrSettings = async (req, res) => {
       // Only the parts that were sent are replaced (dotted paths), so saving the letterhead never wipes the salary structure.
       for (const [part, value] of Object.entries(cleaned.value)) {
         if (part === 'company') for (const [k, v] of Object.entries(value)) update[`payslip.company.${k}`] = v;
+        else if (part === 'defaultStructure' && value.earnings === undefined) update['payslip.defaultStructure.enabled'] = value.enabled; // just the switch
         else if (part === 'defaultStructure') update['payslip.defaultStructure'] = value;
         else update[`payslip.${part}`] = value;
       }
@@ -72,7 +94,7 @@ export const updateHrSettings = async (req, res) => {
       { $set: update, $setOnInsert: { key: HR_SETTINGS_KEY } },
       { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true }
     );
-    res.json({ success: true, message: 'HR settings saved.', data: settings });
+    res.json({ success: true, message: 'HR settings saved.', data: await withPasswordFlag(settings) });
   } catch (error) {
     fail(res, friendlyMessage(error, 'Failed to save HR settings'));
   }
@@ -104,7 +126,7 @@ export const sendTestEmail = async (req, res) => {
       { new: true, upsert: true, setDefaultsOnInsert: true }
     );
 
-    res.json({ success: result.success, message: result.message, data: settings });
+    res.json({ success: result.success, message: result.message, data: await withPasswordFlag(settings) });
   } catch (error) {
     fail(res, friendlyMessage(error, 'Failed to send the test email'));
   }

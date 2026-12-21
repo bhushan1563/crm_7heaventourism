@@ -24,6 +24,9 @@ const payslipSchema = new mongoose.Schema(
       incomeTax: { type: Number, default: 0 },
       otherDeductions: { type: Number, default: 0 }
     },
+    // The payslip as a list of named lines (earning / deduction / employer). The fixed fields above are kept in step for the default
+    // lines so older code keeps working; a payslip made before lines existed has none and is read through linesFromLegacy.
+    lines: [{ _id: false, key: String, label: String, kind: { type: String, enum: ['earning', 'deduction', 'employer'] }, amount: { type: Number, default: 0 } }],
     grossEarnings: { type: Number, default: 0 },
     totalDeductions: { type: Number, default: 0 },
     netPayable: { type: Number, default: 0 },

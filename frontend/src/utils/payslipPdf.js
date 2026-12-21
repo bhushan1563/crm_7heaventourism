@@ -34,6 +34,7 @@ export const buildPayslipPdf = async (slip, company = DEFAULT_COMPANY, footerNot
     flushSync(() => root.render(React.createElement(PayslipDocument, { slip, company, footerNote })));
     await waitForImages(host);
     if (document.fonts?.ready) await document.fonts.ready; // the document's own serif and sans fonts, not a fallback
+    await new Promise((resolve) => setTimeout(resolve, 80)); // lets the page re-fit itself once the real fonts are in
 
     const page = host.firstElementChild;
     const canvas = await html2canvas(page, { scale: 2.5, useCORS: true, backgroundColor: '#fffcf4', logging: false, width: PAGE_W, height: PAGE_H, windowWidth: PAGE_W });

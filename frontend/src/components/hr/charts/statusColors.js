@@ -12,7 +12,15 @@ export const STATUS_COLOR = {
   rejected: 'var(--chip-red-fg)',
   verified: 'var(--chip-green-fg)',
   pending_verification: 'var(--chip-amber-fg)',
-  not_started: 'var(--text-secondary)'
+  not_started: 'var(--text-secondary)',
+  in_progress: 'var(--chip-blue-fg)',
+  done: 'var(--chip-green-fg)',
+  cancelled: 'var(--text-secondary)',
+  casual: 'var(--chip-blue-fg)',
+  sick: 'var(--chip-red-fg)',
+  unpaid: 'var(--chip-amber-fg)',
+  other: 'var(--chip-purple-fg)',
+  earned: 'var(--chip-green-fg)'
 };
 
 // The matching pill background for each status - same color family as STATUS_COLOR's foreground, paired the same
@@ -44,7 +52,15 @@ export const STATUS_LABEL = {
   rejected: 'Rejected',
   verified: 'Verified',
   pending_verification: 'Pending verification',
-  not_started: 'Not started'
+  not_started: 'Not started',
+  in_progress: 'In progress',
+  done: 'Done',
+  cancelled: 'Cancelled',
+  casual: 'Casual',
+  sick: 'Sick',
+  unpaid: 'Unpaid',
+  other: 'Other',
+  earned: 'Earned'
 };
 
 export default STATUS_COLOR;

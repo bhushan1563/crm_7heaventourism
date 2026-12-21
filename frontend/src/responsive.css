@@ -434,3 +434,15 @@ p {
     overflow: visible;
   }
 }
+
+/* ---------- Confirm dialogs (sign out, delete…) on phones: a clear bottom sheet with big, full-width buttons ---------- */
+@media (max-width: 639.98px) {
+  .modal-dialog .confirm-dialog-body { padding: 4px 0 14px !important; }
+  .modal-body > .confirm-dialog-actions {
+    flex-direction: column-reverse; /* the main action first, Cancel under it, like a native sheet */
+    flex-wrap: nowrap !important;
+    gap: 10px !important;
+    margin-top: 4px !important;
+  }
+  .modal-body > .confirm-dialog-actions .btn { width: 100%; min-height: 46px; justify-content: center; }
+}

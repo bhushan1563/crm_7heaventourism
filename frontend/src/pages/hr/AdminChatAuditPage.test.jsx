@@ -6,9 +6,10 @@ import userEvent from '@testing-library/user-event';
 
 const h = vi.hoisted(() => ({ user: { _id: 'admin1', firstName: 'Admin', lastName: 'User', role: 'Admin' } }));
 vi.mock('../../context/AuthContext', () => ({ useAuth: () => ({ user: h.user }) }));
+vi.mock('../../context/ToastContext', () => ({ useToast: () => ({ showToast: vi.fn() }) }));
 vi.mock('../../services/api', () => ({ getErrorMessage: (e, fallback) => e?.message || fallback, default: {} }));
 vi.mock('../../services/hrService', () => ({
-  default: { adminListThreads: vi.fn(), adminListMessages: vi.fn() }
+  default: { adminListThreads: vi.fn(), adminListMessages: vi.fn(), adminDeleteThread: vi.fn(), adminDeleteMessage: vi.fn() }
 }));
 
 import hrService from '../../services/hrService';
@@ -34,6 +35,43 @@ describe('an Admin', () => {
     await userEvent.click(screen.getByText('Asha Rao & Raj Shah'));
     await waitFor(() => expect(hrService.adminListMessages).toHaveBeenCalledWith('t1'));
     expect(await screen.findByText('Hello Raj')).toBeInTheDocument();
+  });
+});
+
+describe('an Admin deleting from the audit', () => {
+  const open = async () => {
+    hrService.adminListThreads.mockResolvedValue({ success: true, data: [thread] });
+    hrService.adminListMessages.mockResolvedValue({ success: true, data: [message] });
+    show();
+    await userEvent.click(await screen.findByText('Asha Rao & Raj Shah'));
+    await screen.findByText('Hello Raj');
+  };
+
+  it('deletes a whole conversation only after confirming', async () => {
+    hrService.adminDeleteThread.mockResolvedValue({ success: true, message: 'Conversation deleted (1 message).' });
+    await open();
+    await userEvent.click(screen.getByRole('button', { name: /Delete conversation/ }));
+    expect(hrService.adminDeleteThread).not.toHaveBeenCalled(); // a question first
+    await userEvent.click(screen.getByRole('button', { name: 'Yes, delete' }));
+    await waitFor(() => expect(hrService.adminDeleteThread).toHaveBeenCalledWith('t1'));
+    await waitFor(() => expect(screen.queryByText('Asha Rao & Raj Shah')).not.toBeInTheDocument());
+  });
+
+  it('can say no, and nothing is deleted', async () => {
+    await open();
+    await userEvent.click(screen.getByRole('button', { name: /Delete conversation/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(hrService.adminDeleteThread).not.toHaveBeenCalled();
+    expect(screen.getByText('Hello Raj')).toBeInTheDocument();
+  });
+
+  it('deletes a single message', async () => {
+    hrService.adminDeleteMessage.mockResolvedValue({ success: true, message: 'Message deleted.' });
+    await open();
+    await userEvent.click(screen.getByRole('button', { name: 'Delete this message permanently' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Yes, delete' }));
+    await waitFor(() => expect(hrService.adminDeleteMessage).toHaveBeenCalledWith('t1', 'm1'));
+    await waitFor(() => expect(screen.queryByText('Hello Raj')).not.toBeInTheDocument());
   });
 });
 

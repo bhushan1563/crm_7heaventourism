@@ -11,7 +11,7 @@ const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
 /** Today's (or any moment's) calendar day in IST, "YYYY-MM-DD" - the server's own clock, never a client-supplied date. */
 export const istDateStr = (moment = new Date()) => new Date(moment.getTime() + IST_OFFSET_MS).toISOString().slice(0, 10);
 
-const istMinutesOfDay = (date) => {
+export const istMinutesOfDay = (date) => {
   const ist = new Date(new Date(date).getTime() + IST_OFFSET_MS);
   return ist.getUTCHours() * 60 + ist.getUTCMinutes();
 };
@@ -29,9 +29,16 @@ export const isLateCheckIn = (checkInTime, settings) => {
   return istMinutesOfDay(checkInTime) > cutoff;
 };
 
+/** How many minutes after the shift start someone checked in (0 when on time or inside the grace period). Counted from
+ * the shift start itself, not from the end of the grace period: arriving at 10:05 for a 9:30 shift is 35 minutes late. */
+export const lateByMinutes = (checkInTime, settings) => {
+  if (!isLateCheckIn(checkInTime, settings)) return 0;
+  return Math.max(0, istMinutesOfDay(checkInTime) - minutesOf(settings?.shiftStart, 9 * 60 + 30));
+};
+
 const withLateness = (record, settings) => {
   const plain = record.toObject ? record.toObject() : record;
-  return { ...plain, isLate: isLateCheckIn(plain.checkIn?.time, settings) };
+  return { ...plain, isLate: isLateCheckIn(plain.checkIn?.time, settings), lateByMinutes: lateByMinutes(plain.checkIn?.time, settings) };
 };
 
 const place = (body) => {

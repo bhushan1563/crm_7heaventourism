@@ -39,6 +39,8 @@ const hrSettingsSchema = new mongoose.Schema(
         email: { type: String, default: 'sales@7heaventourism.in' },
         website: { type: String, default: 'www.7heaventourism.in' }
       },
+      // The company's own list of payslip lines (name, kind, default amount). Empty = the standard ten lines (utils/payslipLines.js).
+      components: [{ _id: false, key: String, label: String, kind: { type: String, enum: ['earning', 'deduction', 'employer'] }, defaultAmount: { type: Number, default: 0 } }],
       footerNote: { type: String, default: 'This is a system-generated payslip and does not require a signature.' },
       autoGenerate: { type: Boolean, default: true }, // make this month's payslip for everyone who has one before (carried forward)
       autoEmail: { type: Boolean, default: true }, // email payslips on the draw day

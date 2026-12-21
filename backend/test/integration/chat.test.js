@@ -93,6 +93,14 @@ test('a photo can be sent with or without a caption, and is delivered and read b
   assert.equal(photoOnly.text, '', 'a photo-only message reads back with no text');
   assert.equal(photoOnly.attachments.length, 1);
 
+  // The same picture is stored once, under whatever purpose it was first uploaded for - sending it in chat must still work.
+  const asOnboarding = (await app.call(mediaPath('hr_onboarding'), { method: 'POST', token: asha.token, form: photoForm({ image: fakeImage.jpeg(640, 480, 1234) }) })).body.data;
+  const again = (await app.call(mediaPath('hr_chat'), { method: 'POST', token: asha.token, form: photoForm({ image: fakeImage.jpeg(640, 480, 1234) }) })).body.data;
+  assert.equal(again.token, asOnboarding.token, 'the identical photo is reused');
+  const reused = (await api(`/threads/${thread._id}/messages`, { method: 'POST', token: asha.token, json: { attachments: [again] } })).body;
+  assert.equal(reused.success, true, reused.message);
+  assert.equal(reused.data.attachments.length, 1);
+
   const missing = (await api(`/threads/${thread._id}/messages`, { method: 'POST', token: asha.token, json: { attachments: [{ token: 'does-not-exist-does-not-exist' }] } })).body;
   assert.equal(missing.success, false);
   assert.match(missing.message, /photo could not be found/, 'an unknown photo says so, instead of asking for text');
@@ -273,4 +281,31 @@ test('clear chat hides the history from the person who cleared it only; new mess
   assert.deepEqual(now.map((m) => m.text), ['four'], 'only messages after the clear show up');
   const stranger = await app.makeUser('Ops', { hrStatus: 'verified' });
   assert.equal((await api(`/threads/${t._id}/clear`, { method: 'POST', token: stranger.token })).body.success, false);
+});
+
+test('an Admin can permanently delete one message or a whole conversation from the audit; an employee cannot', async () => {
+  const x = await app.makeUser('Sales', { hrStatus: 'verified' });
+  const y = await app.makeUser('Ops', { hrStatus: 'verified' });
+  const t = (await api('/threads', { method: 'POST', token: x.token, json: { participantIds: [String(y.user._id)] } })).body.data;
+  const first = (await api(`/threads/${t._id}/messages`, { method: 'POST', token: x.token, json: { text: 'keep' } })).body.data;
+  await new Promise((resolve) => setTimeout(resolve, 15));
+  const second = (await api(`/threads/${t._id}/messages`, { method: 'POST', token: x.token, json: { text: 'remove me' } })).body.data;
+
+  const denied = (await api(`/admin/threads/${t._id}/messages/${second._id}`, { method: 'DELETE', token: x.token })).body;
+  assert.equal(denied.success, false);
+  assert.equal((await api(`/admin/threads/${t._id}`, { method: 'DELETE', token: y.token })).body.success, false);
+
+  const one = (await api(`/admin/threads/${t._id}/messages/${second._id}`, { method: 'DELETE', token: admin.token })).body;
+  assert.equal(one.success, true, one.message);
+  const left = (await api(`/threads/${t._id}/messages`, { token: y.token })).body.data;
+  assert.deepEqual(left.map((m) => m.text), ['keep'], 'the message is really gone for everyone');
+  assert.equal((await api(`/admin/threads/${t._id}/messages/${second._id}`, { method: 'DELETE', token: admin.token })).body.success, false, 'already gone');
+  assert.ok(first._id);
+
+  const all = (await api(`/admin/threads/${t._id}`, { method: 'DELETE', token: admin.token })).body;
+  assert.equal(all.success, true, all.message);
+  assert.match(all.message, /1 message/);
+  assert.equal((await api('/threads', { token: x.token })).body.data.some((u) => String(u._id) === String(t._id)), false);
+  assert.equal((await api('/admin/threads', { token: admin.token })).body.data.some((u) => String(u._id) === String(t._id)), false);
+  assert.equal((await api(`/admin/threads/${t._id}`, { method: 'DELETE', token: admin.token })).body.success, false, 'unknown conversation is refused in plain words');
 });

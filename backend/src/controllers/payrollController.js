@@ -6,7 +6,8 @@ import { amountInWords } from '../utils/numberWords.js';
 import { friendlyMessage } from '../utils/errors.js';
 import { isAdminRole } from '../utils/security.js';
 import { notifyUser } from '../utils/notify.js';
-import { cleanStructure, DEFAULT_COMPANY, DEFAULT_FOOTER } from '../utils/payslipSettings.js';
+import { cleanStructure, cleanLines, DEFAULT_COMPANY, DEFAULT_FOOTER } from '../utils/payslipSettings.js';
+import { DEFAULT_COMPONENTS, legacyFromLines, linesFromLegacy, linesOfPayslip, totalsFromLines } from '../utils/payslipLines.js';
 import { getOrCreateHrSettings } from './hrSettingsController.js';
 
 const MONTH_NAME = ['', 'January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -27,15 +28,19 @@ const totalsOf = ({ earnings = {}, contributions = {}, deductions = {} }) => {
  * the employee the same way. `actor` is `{ id, name }`; the job passes a system actor since there is no signed-in
  * admin behind a cron tick.
  */
-export const createOrUpdatePayslip = async ({ userId, month, year, earnings, contributions, deductions, actor }) => {
-  const parts = { earnings: earnings || {}, contributions: contributions || {}, deductions: deductions || {} };
-  const totals = totalsOf(parts);
+export const createOrUpdatePayslip = async ({ userId, month, year, earnings, contributions, deductions, lines, actor }) => {
+  // The payslip is a list of named lines. Callers that still send the old fixed fields are converted; either way the totals
+  // are worked out here from the lines, and the old fixed fields are kept in step for the default lines.
+  const payslipLines = Array.isArray(lines) && lines.length ? lines : linesFromLegacy({ earnings, contributions, deductions });
+  const parts = legacyFromLines(payslipLines);
+  const totals = totalsFromLines(payslipLines);
 
   const payslip = await PayslipModel.findOneAndUpdate(
     { user: userId, month, year },
     {
       $set: {
         ...parts,
+        lines: payslipLines,
         ...totals,
         netPayableWords: amountInWords(totals.netPayable),
         generatedAt: new Date(),
@@ -58,7 +63,7 @@ export const createOrUpdatePayslip = async ({ userId, month, year, earnings, con
 /** Generates (or regenerates) one person's payslip for one month. Totals are always recomputed, never trusted as typed. */
 export const generatePayslip = async (req, res) => {
   try {
-    const { userId, month, year, earnings, contributions, deductions } = req.body;
+    const { userId, month, year, earnings, contributions, deductions, lines } = req.body;
     const m = Number(month);
     const y = Number(year);
     if (!userId) return fail(res, 'Please choose an employee.');
@@ -68,11 +73,19 @@ export const generatePayslip = async (req, res) => {
     const employee = await UserModel.findById(userId);
     if (!employee || employee.deleted) return fail(res, 'Employee not found.');
     // Every line is checked: a number pasted into the wrong box must never become someone's payslip.
-    const checked = cleanStructure({ earnings, contributions, deductions });
-    if (checked.error) return fail(res, checked.error);
+    // New clients send `lines` (any names the company wants); old ones send the fixed fields. Both are fully checked.
+    let checkedLines;
+    let checked;
+    if (lines !== undefined) {
+      checkedLines = cleanLines(lines);
+      if (checkedLines.error) return fail(res, checkedLines.error);
+    } else {
+      checked = cleanStructure({ earnings, contributions, deductions });
+      if (checked.error) return fail(res, checked.error);
+    }
 
     const payslip = await createOrUpdatePayslip({
-      userId, month: m, year: y, ...checked.value,
+      userId, month: m, year: y, ...(checkedLines ? { lines: checkedLines.value.lines } : checked.value),
       actor: { id: String(req.user._id), name: `${req.user.firstName} ${req.user.lastName}`.trim() }
     });
     res.json({ success: true, message: 'Payslip generated.', data: payslip });
@@ -95,9 +108,36 @@ export const listPayslips = async (req, res) => {
     // employee - who cannot read HR Settings - still sees their own payslip exactly as the company wants it.
     const settings = await getOrCreateHrSettings();
     const company = { ...DEFAULT_COMPANY, ...(settings.payslip?.company?.toObject?.() || settings.payslip?.company || {}) };
-    res.json({ success: true, data: payslips, company, footerNote: settings.payslip?.footerNote || DEFAULT_FOOTER });
+    // every payslip comes with its lines (an old one is converted from the fixed fields it was made with)
+    const data = payslips.map((p) => ({ ...p.toObject(), lines: linesOfPayslip(p) }));
+    res.json({ success: true, data, company, footerNote: settings.payslip?.footerNote || DEFAULT_FOOTER });
   } catch (error) {
     fail(res, friendlyMessage(error, 'Failed to load payslips'));
+  }
+};
+
+/** The company's payslip lines (with default amounts) and, for one employee, the lines of their latest payslip - what the Admin's
+ * "Generate a payslip" form starts from. */
+export const getPayslipForm = async (req, res) => {
+  try {
+    const settings = await getOrCreateHrSettings();
+    const stored = settings.payslip?.components;
+    let components;
+    if (stored && stored.length) {
+      components = stored.map((c) => ({ key: c.key, label: c.label, kind: c.kind, defaultAmount: Number(c.defaultAmount) || 0 }));
+    } else {
+      const legacy = settings.payslip?.defaultStructure;
+      const defaults = linesOfPayslip({ earnings: legacy?.earnings, contributions: legacy?.contributions, deductions: legacy?.deductions });
+      components = DEFAULT_COMPONENTS.map((c) => ({ ...c, defaultAmount: defaults.find((d) => d.key === c.key)?.amount || 0 }));
+    }
+    let latest = null;
+    if (req.query.userId && /^[0-9a-f]{24}$/i.test(String(req.query.userId))) {
+      const last = await PayslipModel.findOne({ user: req.query.userId }).sort({ year: -1, month: -1 });
+      if (last) latest = { month: last.month, year: last.year, lines: linesOfPayslip(last) };
+    }
+    res.json({ success: true, data: { components, latest } });
+  } catch (error) {
+    fail(res, friendlyMessage(error, 'Failed to load the payslip lines'));
   }
 };
 

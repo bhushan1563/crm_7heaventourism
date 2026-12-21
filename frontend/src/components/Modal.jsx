@@ -1,4 +1,5 @@
 import React, { useEffect, useId, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 
 export const Modal = ({ isOpen, onClose, title, subtitle, children, maxWidth = '650px' }) => {
@@ -27,7 +28,9 @@ export const Modal = ({ isOpen, onClose, title, subtitle, children, maxWidth = '
 
   if (!isOpen) return null;
 
-  return (
+  // Drawn straight under <body>, not inside whatever opened it: a dialog opened from the sticky header otherwise sits in
+  // the header's own stacking layer and can end up behind the chat, the sidebar or the bottom bar on a phone.
+  return createPortal(
     <div
       className="modal-overlay"
       onClick={(e) => {
@@ -59,7 +62,8 @@ export const Modal = ({ isOpen, onClose, title, subtitle, children, maxWidth = '
         {/* Modal Content */}
         <div className="modal-body">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
 

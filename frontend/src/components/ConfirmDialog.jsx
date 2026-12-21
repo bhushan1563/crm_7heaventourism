@@ -15,7 +15,7 @@ export const ConfirmDialog = ({
 }) => {
   return (
     <Modal isOpen={isOpen} onClose={onClose} title={title} maxWidth="460px">
-      <div style={{ textAlign: 'center', padding: '10px 0 20px 0' }}>
+      <div className="confirm-dialog-body" style={{ textAlign: 'center', padding: '10px 0 20px 0' }}>
         <div
           style={{
             width: '54px',
@@ -31,12 +31,12 @@ export const ConfirmDialog = ({
         >
           <AlertTriangle size={28} />
         </div>
-        <p style={{ color: 'var(--fg-475569)', fontSize: '0.95rem', lineHeight: '1.5', fontWeight: 500 }}>
+        <p style={{ color: 'var(--fg-475569)', fontSize: '0.95rem', lineHeight: '1.5', fontWeight: 500, overflowWrap: 'anywhere' }}>
           {message}
         </p>
       </div>
 
-      <div style={{ display: 'flex', gap: '12px', justifyContent: 'flex-end', marginTop: '16px' }}>
+      <div className="confirm-dialog-actions" style={{ display: 'flex', gap: '12px', justifyContent: 'flex-end', marginTop: '16px' }}>
         <button
           type="button"
           onClick={onClose}

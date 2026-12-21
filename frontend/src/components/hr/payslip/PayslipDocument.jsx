@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import logoImg from '../../../assets/logo.webp';
 import { fullAddress } from '../../../utils/companyHeader';
+import { linesOfPayslip } from '../../../utils/payslipLines';
 import './payslipDoc.css';
 
 export const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -38,15 +39,35 @@ export const PayslipDocument = ({ slip, company = DEFAULT_COMPANY, footerNote = 
   const c = { ...DEFAULT_COMPANY, ...(company || {}) };
   const e = slip.user || {};
   const period = `${MONTH_NAMES[(slip.month || 1) - 1]} ${slip.year}`;
-  const employerPf = Number(slip.contributions?.pfEmployer) || 0;
-  const employerEsi = Number(slip.contributions?.esi) || 0;
+  // The payslip is a list of named lines (a payslip made before lines existed is converted). Rows get tighter as lines are added,
+  // so any number of lines still fits the one page.
+  const lines = linesOfPayslip(slip);
+  const earnings = lines.filter((l) => l.kind === 'earning');
+  const deductions = lines.filter((l) => l.kind === 'deduction');
+  const employer = lines.filter((l) => l.kind === 'employer' && l.amount > 0);
+  const rows = Math.max(earnings.length, deductions.length);
+  // Start at a sensible tightness for this many lines, then measure: if anything still runs past the frame, tighten one more
+  // step (and again) until it all fits. Re-checked when the fonts finish loading, which changes the text's size.
+  const baseLevel = rows <= 6 ? 0 : rows <= 8 ? 1 : rows <= 11 ? 2 : rows <= 14 ? 3 : 4;
+  const [level, setLevel] = useState(baseLevel);
+  const inner = useRef(null);
+  const overflowing = () => { const el = inner.current; return Boolean(el) && el.scrollHeight > el.clientHeight + 1; };
+  useLayoutEffect(() => { setLevel(baseLevel); }, [baseLevel, lines.length, employer.length, slip.netPayableWords]);
+  useLayoutEffect(() => { if (overflowing() && level < 6) setLevel((l) => l + 1); });
+  useEffect(() => {
+    let alive = true;
+    document.fonts?.ready?.then(() => { if (alive) setLevel(baseLevel); });
+    return () => { alive = false; };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const filler = (list) => Array.from({ length: rows - list.length }, (_, i) => <div className="ps-row is-blank" key={`blank-${i}`} aria-hidden="true"><span>&nbsp;</span></div>);
   const contact = [c.phone, c.email, c.website].filter(Boolean).join('   |   ');
 
   return (
-    <div className="ps-page" id={id}>
+    <div className={`ps-page ps-lv${level}`} id={id} data-lines={lines.length}>
       <div className="ps-frame" aria-hidden="true"><i className="ps-fr1" /><i className="ps-fr2" /><i className="ps-fr3" /></div>
 
-      <div className="ps-inner">
+      <div className="ps-inner" ref={inner}>
         <header className="ps-head">
           <img className="ps-logo" src={logoImg} alt="" crossOrigin="anonymous" />
           <div className="ps-co">
@@ -74,27 +95,24 @@ export const PayslipDocument = ({ slip, company = DEFAULT_COMPANY, footerNote = 
         <section className="ps-tables">
           <div className="ps-table">
             <div className="ps-table-head"><span>Earnings</span><span>Amount</span></div>
-            <Row label="Basic + DA" value={inr(slip.earnings?.basicDA)} />
-            <Row label="HRA" value={inr(slip.earnings?.hra)} />
-            <Row label="CCA" value={inr(slip.earnings?.cca)} />
-            <Row label="Other allowances" value={inr(slip.earnings?.otherAllowances)} />
+            {earnings.map((l) => <Row key={l.key} label={l.label} value={inr(l.amount)} />)}
+            {filler(earnings)}
             <Row label="Gross earnings" value={inr(slip.grossEarnings)} total />
           </div>
           <div className="ps-table">
             <div className="ps-table-head"><span>Deductions</span><span>Amount</span></div>
-            <Row label="PF (employee)" value={inr(slip.contributions?.pfEmployee)} />
-            <Row label="Professional tax" value={inr(slip.deductions?.professionalTax)} />
-            <Row label="Income tax" value={inr(slip.deductions?.incomeTax)} />
-            <Row label="Other deductions" value={inr(slip.deductions?.otherDeductions)} />
+            {deductions.map((l) => <Row key={l.key} label={l.label} value={inr(l.amount)} />)}
+            {filler(deductions)}
             <Row label="Total deductions" value={inr(slip.totalDeductions)} total />
           </div>
         </section>
 
-        {(employerPf > 0 || employerEsi > 0) && (
+        {employer.length > 0 && (
           <section className="ps-employer" aria-label="Employer contributions">
-            <span className="ps-employer-title">Employer contributions (not deducted from your pay)</span>
-            {employerPf > 0 && <span>PF (employer) <b>{inr(employerPf)}</b></span>}
-            {employerEsi > 0 && <span>ESI <b>{inr(employerEsi)}</b></span>}
+            <div className="ps-employer-head"><span>Employer contributions</span><span>Not deducted from your pay</span></div>
+            <div className="ps-employer-grid">
+              {employer.map((l) => <Row key={l.key} label={l.label} value={inr(l.amount)} />)}
+            </div>
           </section>
         )}
 

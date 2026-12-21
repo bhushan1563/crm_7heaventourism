@@ -121,7 +121,16 @@ const { createOrUpdatePayslip } = await import(new URL('../backend/src/controlle
 const dept = await DepartmentModel.create({ name: 'Operations', code: 'OPS' });
 await UserModel.updateOne({ _id: A.user._id }, { firstName: 'Asha', lastName: 'Rao', employeeId: 'EMP-4F2A91', department: dept._id, email: 'asha.rao@example.com' });
 const now = new Date();
-await createOrUpdatePayslip({
+const CUSTOM = process.env.PAYSLIP_LINES === 'many';
+await createOrUpdatePayslip(CUSTOM ? {
+  userId: A.user._id, month: now.getMonth() + 1, year: now.getFullYear(),
+  lines: [
+    ...['Basic Salary:28000', 'House Rent Allowance:11200', 'Conveyance Allowance:1600', 'Medical Allowance:1250', 'Special Allowance:3300', 'Overtime:2400', 'Festival Bonus:5000', 'Performance Incentive:4500', 'Travel Reimbursement:1800', 'Internet Allowance:600', 'Mobile Allowance:500', 'Shift Allowance:900'].map((x) => ({ key: `e_${x.split(':')[0]}`, label: x.split(':')[0], kind: 'earning', amount: Number(x.split(':')[1]) })),
+    ...['Provident Fund:3360', 'Professional Tax:200', 'Income Tax (TDS):1500', 'Loan Recovery:2000', 'Advance Recovery:1000', 'Canteen:450', 'Late Marks:300', 'Insurance:700'].map((x) => ({ key: `d_${x.split(':')[0]}`, label: x.split(':')[0], kind: 'deduction', amount: Number(x.split(':')[1]) })),
+    ...['PF (employer):3360', 'Gratuity:1500'].map((x) => ({ key: `r_${x.split(':')[0]}`, label: x.split(':')[0], kind: 'employer', amount: Number(x.split(':')[1]) }))
+  ],
+  actor: { id: '', name: 'Meera Admin' }
+} : {
   userId: A.user._id, month: now.getMonth() + 1, year: now.getFullYear(),
   earnings: { basicDA: 28000, hra: 11200, cca: 2500, otherAllowances: 3300 },
   contributions: { pfEmployee: 3360, pfEmployer: 3360, esi: 0 },

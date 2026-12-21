@@ -14,13 +14,17 @@ const MESSAGE_PAGE_SIZE = 50;
 const MAX_ATTACHMENTS_PER_MESSAGE = 6;
 
 /** Looks each attachment token back up in Media rather than trusting the mime/width/height/size the client sent -
- * the token is the only thing that has to be right. Silently drops anything that doesn't resolve to a real,
- * same-purpose photo (a stale or tampered-with token) instead of failing the whole send. */
+ * the token is the only thing that has to be right. Silently drops anything that doesn't resolve to a real photo
+ * (a stale or tampered-with token) instead of failing the whole send.
+ * The photo's stored "purpose" is deliberately NOT checked: an identical photo is stored once (see mediaController),
+ * so a picture that was first uploaded for onboarding or a quotation comes back with that purpose when it is sent in
+ * chat. Requiring 'hr_chat' made such photos fail with "could not be found". The token is already unguessable and is
+ * the same thing that gates /media/<token>, so no access is gained by attaching it. */
 const resolveAttachments = async (tokens) => {
   if (!Array.isArray(tokens) || tokens.length === 0) return [];
   const clean = tokens.filter((t) => typeof t === 'string').slice(0, MAX_ATTACHMENTS_PER_MESSAGE);
   if (clean.length === 0) return [];
-  const media = await MediaModel.find({ token: { $in: clean }, purpose: 'hr_chat' }).select('token mime width height size');
+  const media = await MediaModel.find({ token: { $in: clean } }).select('token mime width height size');
   const byToken = new Map(media.map((m) => [m.token, m]));
   return clean
     .map((t) => byToken.get(t))
@@ -373,6 +377,40 @@ export const adminListMessages = async (req, res) => {
     res.json({ success: true, data: messages.map((m) => decryptMessage(m, { forAdmin: true })) });
   } catch (error) {
     fail(res, friendlyMessage(error, 'Failed to load the conversation'));
+  }
+};
+
+/** Admin: permanently delete a whole conversation - the thread, every message in it and the unread bell items it
+ * produced - for everyone in it. (The sender's own "delete" only hides a message; this really removes it.) */
+export const adminDeleteThread = async (req, res) => {
+  try {
+    const thread = await ChatThreadModel.findById(req.params.id);
+    if (!thread) return fail(res, 'Conversation not found.');
+    const removed = await ChatMessageModel.deleteMany({ thread: thread._id });
+    await NotificationModel.deleteMany({ type: 'chat_message', 'meta.threadId': String(thread._id) }).catch(() => {});
+    await ChatThreadModel.deleteOne({ _id: thread._id });
+    for (const p of thread.participants) emitToUser(p, 'chat:thread-removed', { thread: thread._id });
+    res.json({ success: true, message: `Conversation deleted (${removed.deletedCount} message${removed.deletedCount === 1 ? '' : 's'}).`, data: { _id: thread._id } });
+  } catch (error) {
+    fail(res, friendlyMessage(error, 'Failed to delete the conversation'));
+  }
+};
+
+/** Admin: permanently delete one message (even one that was only soft-deleted by its sender) and refresh the
+ * conversation's "last message" line. */
+export const adminDeleteMessage = async (req, res) => {
+  try {
+    const thread = await ChatThreadModel.findById(req.params.id);
+    if (!thread) return fail(res, 'Conversation not found.');
+    const message = await ChatMessageModel.findOneAndDelete({ _id: req.params.messageId, thread: thread._id });
+    if (!message) return fail(res, 'Message not found.');
+    const last = await ChatMessageModel.findOne({ thread: thread._id }).sort({ createdAt: -1 }).select('createdAt');
+    thread.lastMessageAt = last ? last.createdAt : null;
+    await thread.save();
+    for (const p of thread.participants) emitToUser(p, 'chat:message-deleted', { thread: thread._id, messageId: message._id });
+    res.json({ success: true, message: 'Message deleted.', data: { _id: message._id } });
+  } catch (error) {
+    fail(res, friendlyMessage(error, 'Failed to delete the message'));
   }
 };
 

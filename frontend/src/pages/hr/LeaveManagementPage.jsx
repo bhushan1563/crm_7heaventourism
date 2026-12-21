@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { AlertCircle, CalendarDays, CheckCircle2, Table2 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { getSocket } from '../../services/socket';
 import { useToast } from '../../context/ToastContext';
 import hrService from '../../services/hrService';
 import { getErrorMessage } from '../../services/api';
@@ -11,7 +12,9 @@ import PageLoader from '../../components/PageLoader';
 import '../itineraries.css';
 import '../../components/hr/hrShell.css';
 
+// 'earned' is no longer offered for new requests but is still named here, so leave that was saved as Earned keeps showing correctly.
 const TYPE_LABEL = { casual: 'Casual', sick: 'Sick', earned: 'Earned', unpaid: 'Unpaid', other: 'Other' };
+const REQUEST_TYPES = ['casual', 'sick', 'unpaid', 'other'];
 const STATUS_LABEL = { pending: 'Pending', approved: 'Approved', rejected: 'Rejected' };
 
 const RequestLeave = ({ onSubmitted }) => {
@@ -50,7 +53,7 @@ const RequestLeave = ({ onSubmitted }) => {
         <div className="form-group">
           <label className="form-label" htmlFor="leave-type">Type</label>
           <select id="leave-type" className="form-select" value={type} onChange={(e) => setType(e.target.value)}>
-            {Object.entries(TYPE_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+            {REQUEST_TYPES.map((k) => <option key={k} value={k}>{TYPE_LABEL[k]}</option>)}
           </select>
         </div>
         <div />
@@ -155,18 +158,32 @@ const ApprovalQueue = () => {
   const [notes, setNotes] = useState({});
   const [deciding, setDeciding] = useState('');
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) setLoading(true);
     try {
       const res = await hrService.getLeaveForApproval();
       setRows(res.success ? res.data : null);
     } catch {
-      setRows(null);
+      if (!silent) setRows(null);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, []);
   useEffect(() => { load(); }, [load]);
+
+  // A new leave request arrives while the approver has this page open: it appears at once (no refresh, no loading flash).
+  const { token } = useAuth();
+  useEffect(() => {
+    let active = true;
+    let socket = null;
+    const onNotification = (n) => { if (n?.type === 'leave_requested') load({ silent: true }); };
+    Promise.resolve(getSocket(token)).then((s) => {
+      if (!s || !active) return;
+      socket = s;
+      socket.on('notification', onNotification);
+    });
+    return () => { active = false; socket?.off('notification', onNotification); };
+  }, [token, load]);
 
   const decide = async (row, decision) => {
     setDeciding(row._id);

@@ -60,6 +60,36 @@ describe('the chat page', () => {
     await waitFor(() => expect(hrService.sendMessage).toHaveBeenCalledWith('t1', { text: 'Hello!' }));
   });
 
+  it('shows my message at once, and keeps exactly one copy when the server answers', async () => {
+    hrService.listThreads.mockResolvedValue({ success: true, data: [thread] });
+    hrService.listMessages.mockResolvedValue({ success: true, data: [] });
+    let answer;
+    hrService.sendMessage.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+    show();
+    await screen.findAllByText('Raj Shah');
+    await userEvent.type(screen.getByPlaceholderText('Write a message…'), 'Quick one');
+    await userEvent.click(screen.getByRole('button', { name: /send message/i }));
+    expect(await screen.findByText('Quick one')).toBeInTheDocument(); // visible before the server has answered
+    expect(screen.getByLabelText('Sending')).toBeInTheDocument();
+    answer({ success: true, data: { ...message, _id: 'm9', text: 'Quick one', senderName: 'Asha Rao', sender: { _id: 'u1' } } });
+    await waitFor(() => expect(screen.queryByLabelText('Sending')).not.toBeInTheDocument());
+    expect(screen.getAllByText('Quick one')).toHaveLength(1);
+  });
+
+  it('puts the text back and says so when a message could not be sent', async () => {
+    hrService.listThreads.mockResolvedValue({ success: true, data: [thread] });
+    hrService.listMessages.mockResolvedValue({ success: true, data: [] });
+    hrService.sendMessage.mockResolvedValue({ success: false, message: 'Conversation not found.' });
+    show();
+    await screen.findAllByText('Raj Shah');
+    const input = screen.getByPlaceholderText('Write a message…');
+    await userEvent.type(input, 'Do not lose me');
+    await userEvent.click(screen.getByRole('button', { name: /send message/i }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Conversation not found.');
+    expect(input).toHaveValue('Do not lose me');
+    expect(screen.queryByLabelText('Sending')).not.toBeInTheDocument();
+  });
+
   it('shows an empty state and lets a person start a new conversation', async () => {
     hrService.listThreads.mockResolvedValue({ success: true, data: [] });
     hrService.listChatPeople.mockResolvedValue({ success: true, data: [{ _id: 'u2', firstName: 'Raj', lastName: 'Shah' }] });

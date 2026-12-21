@@ -486,10 +486,27 @@ export const ChatPage = () => {
     emitTyping(false);
     typingRef.current.last = 0;
     setText('');
-    const res = await hrService.sendMessage(activeId, { text: body });
-    if (res.success) {
-      setMessages((list) => [...list, res.data]);
-      loadThreads();
+    setAttachError('');
+    // The message shows up at once (greyed, no ticks) and is swapped for the saved one when the server answers, so
+    // chatting feels instant even on a slow connection. If it fails the text goes back into the box - nothing is lost.
+    const tempId = `tmp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    setMessages((list) => [...list, { _id: tempId, thread: activeId, sender: user?._id, senderName: `${user?.firstName || ''} ${user?.lastName || ''}`.trim(), text: body, attachments: [], readBy: [], createdAt: new Date().toISOString(), pending: true }]);
+    const undo = (message) => {
+      setMessages((list) => list.filter((m) => m._id !== tempId));
+      setText((current) => current || body);
+      setAttachError(message);
+    };
+    try {
+      const res = await hrService.sendMessage(activeId, { text: body });
+      if (res.success) {
+        // the live "chat:message" echo can beat this answer: keep exactly one copy
+        setMessages((list) => (list.some((m) => String(m._id) === String(res.data._id)) ? list.filter((m) => m._id !== tempId) : list.map((m) => (m._id === tempId ? res.data : m))));
+        loadThreads();
+      } else {
+        undo(res.message || 'The message could not be sent. Please try again.');
+      }
+    } catch (err) {
+      undo(getErrorMessage(err, 'The message could not be sent. Please try again.'));
     }
   };
 
@@ -860,7 +877,7 @@ export const ChatPage = () => {
                             {showSep && <DateSeparator dateKey={dateKey} />}
                             <div className={`hr-chat-bubble-row ${mine ? 'is-mine' : ''}${cont ? ' is-cont' : ''}`} data-mid={m._id}>
                               {!mine && (cont ? <span className="hr-chat-avatar-gap" /> : <Avatar firstName={m.senderName?.split(' ')[0]} lastName={m.senderName?.split(' ')[1]} avatar={senderUser?.avatar} size={26} online={online.has(String(senderUser?._id))} />)}
-                              <div className={`hr-chat-bubble ${mine ? 'is-mine' : ''}${matchIds.includes(String(m._id)) ? ' is-match' : ''}${matchIds[Math.min(matchIdx, matchIds.length - 1)] === String(m._id) ? ' is-current' : ''}`}>
+                              <div className={`hr-chat-bubble ${mine ? 'is-mine' : ''}${m.pending ? ' is-pending' : ''}${matchIds.includes(String(m._id)) ? ' is-match' : ''}${matchIds[Math.min(matchIdx, matchIds.length - 1)] === String(m._id) ? ' is-current' : ''}`}>
                                 {!mine && !cont && activeThread.type === 'group' && <span className="hr-chat-bubble-sender">{m.senderName}</span>}
                                 {m.deletedAt ? (
                                   <span className="hr-chat-bubble-text hr-chat-bubble-deleted">Message deleted.</span>
@@ -872,9 +889,9 @@ export const ChatPage = () => {
                                 )}
                                 <span className="hr-chat-bubble-time">
                                   {formatTime(m.createdAt)}
-                                  {mine && <ReadTicks message={m} thread={activeThread} myId={user?._id} />}
+                                  {mine && (m.pending ? <span className="hr-chat-bubble-ticks" aria-label="Sending">🕓</span> : <ReadTicks message={m} thread={activeThread} myId={user?._id} />)}
                                 </span>
-                                {mine && !m.deletedAt && (
+                                {mine && !m.deletedAt && !m.pending && (
                                   <button type="button" className="hr-chat-bubble-delete" aria-label="Delete message" onClick={() => deleteMsg(activeThread._id, m._id)}>
                                     <Trash2 size={12} />
                                   </button>

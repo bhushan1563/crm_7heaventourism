@@ -68,6 +68,27 @@ test('SMTP settings can be saved and read back (the password field is not leaked
   assert.equal(saved.data.smtp.pass, undefined, 'select:false keeps the password out of every response');
 });
 
+test('saving the email settings without a password keeps the saved password (and spaces in an App password are dropped)', async () => {
+  await api('', { method: 'PATCH', token: admin.token, json: { smtp: { host: 'smtp.example.com', port: 587, user: 'hr@example.com', pass: 'abcd efgh ijkl mnop' } } });
+  const flag = (await api('', { token: admin.token })).body.data.smtp;
+  assert.equal(flag.hasPassword, true, 'the screen is told a password exists, never what it is');
+  assert.equal(flag.pass, undefined);
+
+  // the form sends no password when the box is left blank - this used to wipe the saved one
+  const again = (await api('', { method: 'PATCH', token: admin.token, json: { smtp: { host: 'smtp.example.org', fromName: 'HR Team' } } })).body;
+  assert.equal(again.success, true, again.message);
+  assert.equal(again.data.smtp.hasPassword, true, 'still saved');
+  assert.equal(again.data.smtp.host, 'smtp.example.org');
+  assert.equal(again.data.smtp.user, 'hr@example.com', 'fields that were not sent are left alone');
+  const { default: HrSettingsModel, HR_SETTINGS_KEY } = await import('../../src/models/HrSettings.js');
+  const stored = await HrSettingsModel.findOne({ key: HR_SETTINGS_KEY }).select('+smtp.pass').lean();
+  assert.equal(stored.smtp.pass, 'abcdefghijklmnop');
+
+  const badPort = (await api('', { method: 'PATCH', token: admin.token, json: { smtp: { port: 99999 } } })).body;
+  assert.equal(badPort.success, false);
+  assert.match(badPort.message, /port/i);
+});
+
 test('nobody signed out, and no plain Sales account, can send a test email', async () => {
   assert.equal((await api('/test-email', { method: 'POST' })).status, 401);
   const r = (await api('/test-email', { method: 'POST', token: sales.token })).body;

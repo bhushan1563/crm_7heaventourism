@@ -141,10 +141,10 @@ export const AnnouncementsPage = () => {
             const tone = toneFor(item._id);
             return (
               <div className={`hr-announce-card tone-${tone}${item.pinned ? ' is-pinned' : ''}`} key={item._id}>
-                {item.pinned && <span className="hr-announce-pin-tag"><Pin size={11} /> Pinned</span>}
                 <div className="hr-announce-head">
                   <span className={`hr-announce-icon tone-${tone}`}><Megaphone size={18} /></span>
                   <h3>{item.title}</h3>
+                  {item.pinned && <span className="hr-announce-pin-tag"><Pin size={11} /> Pinned</span>}
                 </div>
                 <p className="hr-announce-body">{item.body}</p>
                 <div className="hr-announce-foot">
@@ -152,7 +152,7 @@ export const AnnouncementsPage = () => {
                     <Avatar firstName={first} lastName={rest.join(' ')} size={24} />
                     <span>{item.createdByName}</span>
                   </span>
-                  <span className="hr-announce-time">{timeAgo(item.createdAt)}</span>
+                  <span className="hr-announce-time" title={item.createdAt ? new Date(item.createdAt).toLocaleString() : undefined}>{timeAgo(item.createdAt)}</span>
                 </div>
                 {isAdmin && (
                   <div className="hr-announce-actions">

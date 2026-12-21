@@ -87,10 +87,13 @@ const EXCEPTIONS = {
   'hrOnboarding GET /pending': 'the pending-verification queue is for administrators (hr_onboarding.canEditOthers)',
   'attendance GET /report': 'everyone else\'s attendance, across any date range, is for administrators (hr_attendance.canEditOthers)',
   'employees GET /': 'the full employee roster is for administrators (hr_employees.canUpdate)',
+  'payroll GET /form': 'the payslip lines and an employee\'s latest payslip are for the Admin who generates payslips (hr_payroll.canCreate)',
   'hrReports GET /team': "every employee's summary at once is for administrators (hr_reports.canUpdate)",
   'chat PATCH /threads/:id/read': 'marking messages read never changes what anyone wrote, so it only needs hr_chat.canRead',
   'chat GET /admin/threads': 'auditing every conversation is a separate, explicit grant (hr_chat_admin.canUpdate)',
   'chat GET /admin/threads/:id/messages': 'same',
+  'chat DELETE /admin/threads/:id': 'permanently deleting a conversation from the audit needs the audit grant\'s own delete right (hr_chat_admin.canDelete)',
+  'chat DELETE /admin/threads/:id/messages/:messageId': 'same, for a single message',
   'dailyTasks GET /': 'every task of every person is for administrators (hr_tasks.canUpdate)',
   'chat PATCH /threads/:id': 'renaming or managing a group chat you belong to only needs hr_chat.canCreate, the same right used to start one'
 };

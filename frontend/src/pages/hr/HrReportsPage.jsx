@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertCircle, BarChart3, CalendarCheck, CalendarOff, RefreshCw, UserCheck, Wallet } from 'lucide-react';
+import { AlertCircle, BarChart3, CalendarCheck, CalendarOff, Clock, ListChecks, RefreshCw, Timer, UserCheck, Wallet } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import hrService from '../../services/hrService';
 import { getErrorMessage } from '../../services/api';
@@ -9,6 +9,8 @@ import StatusDonut from '../../components/hr/charts/StatusDonut';
 import MagnitudeBarList from '../../components/hr/charts/MagnitudeBarList';
 import AttendanceTrendChart from '../../components/hr/charts/AttendanceTrendChart';
 import KpiTile from '../../components/hr/charts/KpiTile';
+import ColumnChart from '../../components/hr/charts/ColumnChart';
+import { formatHours, formatMinutes } from '../../utils/duration';
 import Avatar from '../../components/hr/Avatar';
 import { attendanceRateOf, onLeaveRateOf } from '../../utils/attendanceRate';
 import ExportButton from '../../components/ExportButton';
@@ -27,6 +29,14 @@ const countTiles = (counts) => Object.entries(counts || {}).map(([status, count]
     {STATUS_LABEL[status] || status.replace('_', ' ')}: {count}
   </div>
 ));
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const shortDate = (key) => { const [, m, d] = key.split('-').map(Number); return `${d} ${MONTHS[m - 1]}`; };
+const rupees = (v) => (v >= 10000000 ? `₹${(v / 10000000).toFixed(1)}Cr` : v >= 100000 ? `₹${(v / 100000).toFixed(1)}L` : v >= 1000 ? `₹${Math.round(v / 1000)}k` : `₹${v}`);
+const Legend = ({ items }) => (
+  <div className="hr-legend-row">{items.map(([color, label]) => <span key={label}><i style={{ background: color }} />{label}</span>)}</div>
+);
+const Empty = ({ children }) => <p className="hr-soon-tag">{children}</p>;
 
 const hasCounts = (counts) => counts && Object.values(counts).some((n) => n > 0);
 
@@ -77,39 +87,65 @@ const MyReport = () => {
         <div className="hr-soon" role="alert"><AlertCircle size={28} /><p>{loadError}</p></div>
       ) : (
         <>
-          <div className="hr-kpi-row">
-            <KpiTile
-              label="My attendance rate"
-              value={`${attendanceRateOf(report?.attendance)}%`}
-              icon={CalendarCheck}
-              color="var(--chip-green-fg)"
-            />
-            <KpiTile
-              label="My on-leave rate"
-              value={`${onLeaveRateOf(report?.attendance)}%`}
-              icon={CalendarOff}
-              color="var(--chip-blue-fg)"
-            />
-            <KpiTile
-              label="Latest payslip"
-              value={report?.latestPayslip ? `₹${Number(report.latestPayslip.netPayable || 0).toLocaleString('en-IN')}` : '—'}
-              sub={report?.latestPayslip ? `${report.latestPayslip.month}/${report.latestPayslip.year}` : 'None generated yet'}
-              icon={Wallet}
-              color="var(--chip-amber-fg)"
-            />
-          </div>
-          <div className="hr-report-chart-grid">
-            <div className="hr-report-chart-card">
-              <h4>Attendance breakdown</h4>
-              {hasCounts(report?.attendance) ? <StatusDonut counts={report.attendance} title="Attendance breakdown" /> : <p className="hr-soon-tag">No attendance recorded in this range.</p>}
-              <div className="hr-status-chip-row" style={{ marginTop: 10 }}>{countTiles(report?.attendance)}</div>
-            </div>
-            <div className="hr-report-chart-card">
-              <h4>Leave breakdown</h4>
-              {hasCounts(report?.leave) ? <StatusDonut counts={report.leave} title="Leave breakdown" /> : <p className="hr-soon-tag">No leave requests yet.</p>}
-              <div className="hr-status-chip-row" style={{ marginTop: 10 }}>{countTiles(report?.leave)}</div>
-            </div>
-          </div>
+          {(() => {
+            const pu = report?.punctuality;
+            const days = report?.days || [];
+            return (
+              <>
+                <div className="hr-kpi-row">
+                  <KpiTile label="My attendance rate" value={`${attendanceRateOf(report?.attendance)}%`} icon={CalendarCheck} color="var(--chip-green-fg)" />
+                  {pu && (
+                    <>
+                      <KpiTile label="On-time arrivals" value={pu.checkedIn ? `${pu.onTimeRate}%` : '—'} sub={pu.checkedIn ? `${pu.lateDays} late of ${pu.checkedIn} check-ins` : 'No check-ins yet'} icon={Clock} color="var(--chip-green-fg)" />
+                      <KpiTile label="Time lost to lateness" value={formatMinutes(pu.totalLateMinutes)} sub={pu.lateDays ? `about ${formatMinutes(pu.avgLateMinutes)} each late day` : 'Never late - well done'} icon={Timer} color="var(--chip-red-fg)" />
+                      <KpiTile label="Usual arrival" value={pu.avgArrival || '—'} sub={pu.avgHoursWorked ? `works about ${formatHours(pu.avgHoursWorked)} a day` : 'average check-in time'} icon={Clock} color="var(--chip-blue-fg)" />
+                    </>
+                  )}
+                  <KpiTile label="My on-leave rate" value={`${onLeaveRateOf(report?.attendance)}%`} icon={CalendarOff} color="var(--chip-blue-fg)" />
+                  <KpiTile
+                    label="Latest payslip"
+                    value={report?.latestPayslip ? `₹${Number(report.latestPayslip.netPayable || 0).toLocaleString('en-IN')}` : '—'}
+                    sub={report?.latestPayslip ? `${report.latestPayslip.month}/${report.latestPayslip.year}` : 'None generated yet'}
+                    icon={Wallet}
+                    color="var(--chip-amber-fg)"
+                  />
+                </div>
+                <div className="hr-report-chart-grid">
+                  <div className="hr-report-chart-card">
+                    <h4>Attendance breakdown</h4>
+                    {hasCounts(report?.attendance) ? <StatusDonut counts={report.attendance} title="Attendance breakdown" /> : <Empty>No attendance recorded in this range.</Empty>}
+                    <div className="hr-status-chip-row" style={{ marginTop: 10 }}>{countTiles(report?.attendance)}</div>
+                  </div>
+                  <div className="hr-report-chart-card">
+                    <h4>Leave breakdown</h4>
+                    {hasCounts(report?.leave) ? <StatusDonut counts={report.leave} title="Leave breakdown" /> : <Empty>No leave requests yet.</Empty>}
+                    <div className="hr-status-chip-row" style={{ marginTop: 10 }}>{countTiles(report?.leave)}</div>
+                  </div>
+                  {pu && (
+                    <>
+                      <div className="hr-report-chart-card">
+                        <h4>How late you arrived, day by day</h4>
+                        {days.length ? (
+                          <>
+                            <ColumnChart ariaLabel="Minutes late each day" data={days.map((d) => ({ label: shortDate(d.date), title: `${shortDate(d.date)} - arrived ${d.arrival}`, value: d.lateByMinutes, color: 'var(--chip-red-fg)' }))} format={formatMinutes} />
+                            <p className="hr-queue-meta">Days with no bar: you arrived on time.</p>
+                          </>
+                        ) : <Empty>No check-ins in this range.</Empty>}
+                      </div>
+                      <div className="hr-report-chart-card">
+                        <h4>Hours worked, day by day</h4>
+                        {days.some((d) => d.hours > 0) ? <ColumnChart ariaLabel="Hours worked each day" color="var(--chip-blue-fg)" data={days.map((d) => ({ label: shortDate(d.date), value: d.hours }))} format={formatHours} /> : <Empty>Hours appear once you check out.</Empty>}
+                      </div>
+                      <div className="hr-report-chart-card" style={{ gridColumn: '1 / -1' }}>
+                        <h4>When you usually arrive</h4>
+                        {pu.checkedIn ? <ColumnChart ariaLabel="Arrival times" data={report.arrivalBins} color="var(--chip-green-fg)" height={120} /> : <Empty>No check-ins in this range.</Empty>}
+                      </div>
+                    </>
+                  )}
+                </div>
+              </>
+            );
+          })()}
         </>
       )}
     </section>
@@ -121,6 +157,7 @@ const TeamReport = () => {
   const [departments, setDepartments] = useState([]);
   const [rows, setRows] = useState([]);
   const [trend, setTrend] = useState([]);
+  const [extra, setExtra] = useState({});
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
 
@@ -133,7 +170,7 @@ const TeamReport = () => {
         hrService.getTeamHrReport(dept ? { department: dept } : {})
       ]);
       if (deptRes.success) setDepartments(deptRes.data);
-      if (res.success) { setRows(res.data.rows); setTrend(res.data.dailyTrend || []); }
+      if (res.success) { setRows(res.data.rows); setTrend(res.data.dailyTrend || []); setExtra(res.data); }
       else setLoadError(res.message || 'The team report could not be loaded.');
     } catch (err) {
       setLoadError(getErrorMessage(err, 'The team report could not be loaded.'));
@@ -154,6 +191,8 @@ const TeamReport = () => {
     'Absent': row.attendance?.absent || 0,
     'On leave': row.attendance?.on_leave || 0,
     'Weekly off': row.attendance?.weekly_off || 0,
+    'Late days': row.late?.days || 0,
+    'Total late time (min)': row.late?.minutes || 0,
     'Leave pending': row.leave?.pending || 0,
     'Leave approved': row.leave?.approved || 0,
     'Leave rejected': row.leave?.rejected || 0
@@ -193,6 +232,9 @@ const TeamReport = () => {
             const avgLeave = leaveSeries.length ? Math.round(leaveSeries.reduce((a, b) => a + b, 0) / leaveSeries.length) : 0;
             const verifiedCount = rows.filter((r) => r.user?.hrStatus === 'verified').length;
             const completionPct = Math.round((verifiedCount / rows.length) * 100);
+            const pu = extra.punctuality;
+            const tasks = extra.taskStatus || {};
+            const taskTotal = Object.values(tasks).reduce((a, b) => a + b, 0);
             return (
               <div className="hr-kpi-row">
                 <KpiTile
@@ -204,6 +246,13 @@ const TeamReport = () => {
                   icon={CalendarCheck}
                   color="var(--chip-green-fg)"
                 />
+                {pu && (
+                  <>
+                    <KpiTile label="On-time arrivals" value={pu.checkedIn ? `${pu.onTimeRate}%` : '—'} sub={`${pu.lateDays} late of ${pu.checkedIn} check-ins`} icon={Clock} color="var(--chip-green-fg)" />
+                    <KpiTile label="Average lateness" value={pu.lateDays ? formatMinutes(pu.avgLateMinutes) : '—'} sub={`${formatMinutes(pu.totalLateMinutes)} lost in total`} icon={Timer} color="var(--chip-red-fg)" />
+                    <KpiTile label="Usual arrival" value={pu.avgArrival || '—'} sub={pu.avgHoursWorked ? `team works ~${formatHours(pu.avgHoursWorked)} a day` : 'average check-in time'} icon={Clock} color="var(--chip-blue-fg)" />
+                  </>
+                )}
                 <KpiTile
                   label="Avg on-leave rate"
                   value={`${avgLeave}%`}
@@ -212,6 +261,7 @@ const TeamReport = () => {
                   icon={CalendarOff}
                   color="var(--chip-blue-fg)"
                 />
+                {taskTotal > 0 && <KpiTile label="Tasks done" value={`${Math.round(((tasks.done || 0) / taskTotal) * 100)}%`} sub={`${tasks.done || 0} of ${taskTotal} tasks`} icon={ListChecks} color="var(--chip-green-fg)" />}
                 <KpiTile
                   label="Onboarding completion"
                   value={`${completionPct}%`}
@@ -222,6 +272,55 @@ const TeamReport = () => {
               </div>
             );
           })()}
+          {trend.length > 1 && (
+            <>
+              <h4 className="hr-report-section-title">Attendance &amp; punctuality</h4>
+              <div className="hr-report-chart-card" style={{ marginBottom: 16 }}>
+                <h4>Attendance trend across the selected range</h4>
+                <AttendanceTrendChart rows={trend} statuses={ATTENDANCE_STATUSES} />
+              </div>
+            </>
+          )}
+          {extra.punctuality && (
+            <div className="hr-report-chart-grid">
+              <div className="hr-report-chart-card">
+                <h4>Late arrivals each day</h4>
+                {(extra.lateTrend || []).length ? (
+                  <ColumnChart ariaLabel="Late arrivals each day" color="var(--chip-red-fg)" data={extra.lateTrend.map((d) => ({ label: shortDate(d.date), title: `${shortDate(d.date)} - ${d.late} of ${d.checkedIn} late`, value: d.late }))} />
+                ) : <Empty>No check-ins in this range.</Empty>}
+              </div>
+              <div className="hr-report-chart-card">
+                <h4>When the team arrives</h4>
+                {extra.punctuality.checkedIn ? <ColumnChart ariaLabel="Arrival times" color="var(--chip-green-fg)" data={extra.arrivalBins} /> : <Empty>No check-ins in this range.</Empty>}
+              </div>
+              <div className="hr-report-chart-card" style={{ gridColumn: '1 / -1' }}>
+                <h4>Most time lost to lateness</h4>
+                {(extra.topLate || []).length ? <MagnitudeBarList rows={extra.topLate.map((p) => ({ label: p.name, value: p.minutes, display: `${formatMinutes(p.minutes)} · ${p.days} day${p.days === 1 ? '' : 's'}` }))} color="var(--chip-red-fg)" format={formatMinutes} /> : <Empty>Nobody was late in this range.</Empty>}
+              </div>
+            </div>
+          )}
+          {rows.length > 0 && (
+            <>
+              <h4 className="hr-report-section-title">Leave, payroll &amp; work</h4>
+              <div className="hr-report-chart-grid">
+                <div className="hr-report-chart-card">
+                  <h4>Leave by type</h4>
+                  {hasCounts(extra.leaveByType) ? <StatusDonut counts={extra.leaveByType} title="Leave by type" /> : <Empty>No leave in this range.</Empty>}
+                </div>
+                <div className="hr-report-chart-card">
+                  <h4>Task progress</h4>
+                  {hasCounts(extra.taskStatus) ? <StatusDonut counts={extra.taskStatus} title="Task progress" /> : <Empty>No tasks assigned yet.</Empty>}
+                </div>
+                <div className="hr-report-chart-card" style={{ gridColumn: '1 / -1' }}>
+                  <h4>Salary paid, last 6 months</h4>
+                  {(extra.payrollTrend || []).length ? (
+                    <ColumnChart ariaLabel="Salary paid each month" color="var(--chip-amber-fg)" format={rupees} data={extra.payrollTrend.map((m) => ({ label: `${MONTHS[m.month - 1]} ${String(m.year).slice(2)}`, title: `${MONTHS[m.month - 1]} ${m.year} (${m.count} payslips)`, value: m.total }))} />
+                  ) : <Empty>No payslips yet.</Empty>}
+                </div>
+              </div>
+              <h4 className="hr-report-section-title">People</h4>
+            </>
+          )}
           {rows.length > 0 && (
             <div className="hr-report-chart-grid">
               <div className="hr-report-chart-card">
@@ -238,15 +337,9 @@ const TeamReport = () => {
               </div>
             </div>
           )}
-          {trend.length > 1 && (
-            <div className="hr-report-chart-card" style={{ marginBottom: 16 }}>
-              <h4>Attendance trend across the selected range</h4>
-              <AttendanceTrendChart rows={trend} statuses={ATTENDANCE_STATUSES} />
-            </div>
-          )}
           <div className="table-container">
           <table className="luxury-table hr-report-team-table">
-            <thead><tr><th>Employee</th><th>Attendance</th><th>Leave</th></tr></thead>
+            <thead><tr><th>Employee</th><th>Attendance</th><th>Lateness</th><th>Leave</th></tr></thead>
             <tbody>
               {rows.map((row) => (
                 <tr key={row.user?._id}>
@@ -259,6 +352,7 @@ const TeamReport = () => {
                     ) : '—'}
                   </td>
                   <td><div className="hr-status-chip-row">{countTiles(row.attendance)}</div></td>
+                  <td>{row.late?.days ? <>{row.late.days} late day{row.late.days === 1 ? '' : 's'}<span className="hr-late-pill">{formatMinutes(row.late.minutes)} in all</span></> : <span className="hr-queue-meta">On time</span>}</td>
                   <td><div className="hr-status-chip-row">{countTiles(row.leave)}</div></td>
                 </tr>
               ))}

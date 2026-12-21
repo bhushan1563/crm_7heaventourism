@@ -8,6 +8,9 @@ const fail = (res, message) => res.status(200).json({ success: false, message })
 const PRIORITIES = ['low', 'medium', 'high'];
 const STATUSES = ['pending', 'in_progress', 'done', 'cancelled'];
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+const STATUS_WORDS = { pending: 'Pending', in_progress: 'In progress', done: 'Done', cancelled: 'Cancelled' };
+const MAX_COMMENT = 500;
+const MAX_HISTORY = 100;
 
 export const createTask = async (req, res) => {
   try {
@@ -85,8 +88,9 @@ export const updateTask = async (req, res) => {
  * checkRights here (see routes/dailyTaskRoutes.js and routes-rights.test.js's NO_RIGHTS_TAG). */
 export const updateTaskStatus = async (req, res) => {
   try {
-    const { status } = req.body;
+    const { status, comment } = req.body;
     if (!STATUSES.includes(status)) return fail(res, 'That is not a valid status.');
+    const note = String(comment ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, ' ').trim().slice(0, MAX_COMMENT);
 
     const task = await DailyTaskModel.findById(req.params.id);
     if (!task) return fail(res, 'Task not found.');
@@ -94,10 +98,30 @@ export const updateTaskStatus = async (req, res) => {
       return fail(res, 'Permission Denied: this task was not assigned to you.');
     }
 
+    const changed = task.status !== status;
+    if (!changed && !note) return res.json({ success: true, message: 'Nothing to change.', data: task });
+
+    // Keep what happened: the status change (if any) and the comment (if any), with who and when.
+    const actorName = `${req.user.firstName || ''} ${req.user.lastName || ''}`.trim() || 'Someone';
+    task.history.push({ at: new Date(), by: req.user._id, byName: actorName, fromStatus: task.status, toStatus: status, comment: note });
+    if (task.history.length > MAX_HISTORY) task.history = task.history.slice(-MAX_HISTORY);
     task.status = status;
     task.completedAt = status === 'done' ? new Date() : null;
     await task.save();
-    res.json({ success: true, message: 'Task updated.', data: task });
+
+    // Tell the other person: the assignee updating their task tells whoever gave it to them; an Admin updating someone's task
+    // tells the assignee.
+    const toNotify = String(task.assignedTo) === String(req.user._id) ? task.assignedBy : task.assignedTo;
+    if (toNotify && String(toNotify) !== String(req.user._id)) {
+      notifyUser(toNotify, {
+        type: 'task_updated',
+        title: changed ? `${actorName} marked "${task.title}" as ${STATUS_WORDS[status]}` : `${actorName} commented on "${task.title}"`,
+        body: note.slice(0, 120),
+        link: '/hr/tasks',
+        meta: { senderName: actorName }
+      }).catch(() => {});
+    }
+    res.json({ success: true, message: changed ? 'Task updated.' : 'Comment added.', data: task });
   } catch (error) {
     fail(res, friendlyMessage(error, 'Failed to update the task'));
   }

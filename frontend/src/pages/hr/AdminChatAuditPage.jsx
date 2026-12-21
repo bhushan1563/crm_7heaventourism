@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { AlertCircle, ShieldAlert, Users } from 'lucide-react';
+import { AlertCircle, ShieldAlert, Trash2, Users } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { useToast } from '../../context/ToastContext';
+import ConfirmDialog from '../../components/ConfirmDialog';
 import hrService from '../../services/hrService';
 import { getErrorMessage } from '../../services/api';
 import { API_ORIGIN } from '../../services/api';
@@ -37,6 +39,9 @@ const DateSeparator = ({ dateKey }) => (
 export const AdminChatAuditPage = () => {
   const { user } = useAuth();
   const isAdmin = user?.role === 'Admin' || user?.role === 'SuperAdmin';
+  const { showToast } = useToast();
+  const [pendingDelete, setPendingDelete] = useState(null); // { kind: 'thread' | 'message', thread, message? }
+  const [deleting, setDeleting] = useState(false);
   const [threads, setThreads] = useState([]);
   const [activeId, setActiveId] = useState(null);
   const [messages, setMessages] = useState([]);
@@ -63,6 +68,32 @@ export const AdminChatAuditPage = () => {
     setActiveId(id);
     const res = await hrService.adminListMessages(id);
     if (res.success) setMessages(res.data);
+  };
+
+  const confirmDelete = async () => {
+    const target = pendingDelete;
+    if (!target) return;
+    setDeleting(true);
+    try {
+      const res = target.kind === 'thread'
+        ? await hrService.adminDeleteThread(target.thread._id)
+        : await hrService.adminDeleteMessage(target.thread._id, target.message._id);
+      if (!res.success) { showToast(res.message || 'Could not delete.', 'error'); return; }
+      showToast(res.message || 'Deleted.', 'success');
+      if (target.kind === 'thread') {
+        setThreads((list) => list.filter((t) => String(t._id) !== String(target.thread._id)));
+        setActiveId(null);
+        setMessages([]);
+      } else {
+        setMessages((list) => list.filter((m) => String(m._id) !== String(target.message._id)));
+        loadThreads();
+      }
+      setPendingDelete(null);
+    } catch (err) {
+      showToast(getErrorMessage(err, 'Could not delete.'), 'error');
+    } finally {
+      setDeleting(false);
+    }
   };
 
   if (!isAdmin) {
@@ -126,6 +157,9 @@ export const AdminChatAuditPage = () => {
                       {activeThread.type === 'group' ? `${activeThread.participants.length} members` : 'Direct message'}
                     </span>
                   </span>
+                  <button type="button" className="btn btn-outline btn-sm hr-audit-delete" style={{ marginLeft: 'auto' }} onClick={() => setPendingDelete({ kind: 'thread', thread: activeThread })}>
+                    <Trash2 size={14} /> Delete conversation
+                  </button>
                 </div>
                 <div className="hr-chat-messages">
                   {messages.map((m) => {
@@ -148,7 +182,10 @@ export const AdminChatAuditPage = () => {
                               ) : null
                             ))}
                             {m.text && <span className="hr-chat-bubble-text">{m.text}</span>}
-                            <span className="hr-chat-bubble-time">{formatTime(m.createdAt)}</span>
+                            <span className="hr-chat-bubble-time">{formatTime(m.createdAt)}{m.deletedAt ? ' · hidden by sender' : ''}</span>
+                            <button type="button" className="hr-chat-bubble-delete hr-audit-msg-delete" aria-label="Delete this message permanently" onClick={() => setPendingDelete({ kind: 'message', thread: activeThread, message: m })}>
+                              <Trash2 size={12} />
+                            </button>
                           </div>
                         </div>
                       </React.Fragment>
@@ -160,6 +197,18 @@ export const AdminChatAuditPage = () => {
           </div>
         </div>
       )}
+      <ConfirmDialog
+        isOpen={Boolean(pendingDelete)}
+        onClose={() => !deleting && setPendingDelete(null)}
+        onConfirm={confirmDelete}
+        isLoading={deleting}
+        isDanger
+        title={pendingDelete?.kind === 'thread' ? 'Delete conversation' : 'Delete message'}
+        message={pendingDelete?.kind === 'thread'
+          ? `Permanently delete "${pendingDelete ? threadLabel(pendingDelete.thread) : ''}" and every message in it? It disappears for everyone in it and cannot be undone.`
+          : 'Permanently delete this message for everyone? This cannot be undone.'}
+        confirmText="Yes, delete"
+      />
     </div>
   );
 };

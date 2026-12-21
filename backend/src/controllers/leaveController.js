@@ -3,11 +3,12 @@ import DepartmentModel from '../models/Department.js';
 import UserModel from '../models/User.js';
 import { friendlyMessage } from '../utils/errors.js';
 import { isAdminRole } from '../utils/security.js';
-import { notifyUser } from '../utils/notify.js';
+import { notifyUser, notifyUsers } from '../utils/notify.js';
 
 const fail = (res, message) => res.status(200).json({ success: false, message });
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
-const LEAVE_TYPES = ['casual', 'sick', 'earned', 'unpaid', 'other'];
+// Types that can be requested now. 'earned' is not offered any more (the model still accepts it, so old records stay valid).
+const LEAVE_TYPES = ['casual', 'sick', 'unpaid', 'other'];
 
 export const createLeave = async (req, res) => {
   try {
@@ -26,6 +27,26 @@ export const createLeave = async (req, res) => {
       toDate,
       reason: String(reason).trim()
     });
+
+    // Tell everyone who can decide it - every Admin, and the manager of the employee's department - by bell, live popup and
+    // (where set up) phone push. Fire-and-forget: a failed notification never fails the request.
+    (async () => {
+      const department = req.user.department ? await DepartmentModel.findById(req.user.department).select('managerId') : null;
+      const approvers = new Set((await UserModel.find({ role: { $in: ['Admin', 'SuperAdmin'] }, deleted: false, active: true }).distinct('_id')).map(String));
+      if (department?.managerId) approvers.add(String(department.managerId));
+      approvers.delete(String(req.user._id)); // not to the person who asked
+      if (!approvers.size) return;
+      const name = `${req.user.firstName || ''} ${req.user.lastName || ''}`.trim() || 'An employee';
+      const days = leave.fromDate === leave.toDate ? leave.fromDate : `${leave.fromDate} to ${leave.toDate}`;
+      await notifyUsers([...approvers], {
+        type: 'leave_requested',
+        title: `Leave request from ${name}`,
+        body: `${leave.type.charAt(0).toUpperCase()}${leave.type.slice(1)} leave, ${days}. Tap to review.`,
+        link: '/hr/leave',
+        meta: { senderName: name, senderAvatar: req.user.avatar || '' }
+      });
+    })().catch(() => {});
+
     res.json({ success: true, message: 'Leave request submitted.', data: leave });
   } catch (error) {
     fail(res, friendlyMessage(error, 'Failed to submit the leave request'));

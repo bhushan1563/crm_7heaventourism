@@ -1,11 +1,13 @@
 import React from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 const h = vi.hoisted(() => ({ user: { _id: 'u1', firstName: 'Asha', lastName: 'Rao', role: 'Sales' }, showToast: vi.fn() }));
-vi.mock('../../context/AuthContext', () => ({ useAuth: () => ({ user: h.user }) }));
+const sock = vi.hoisted(() => ({ handlers: {} }));
+vi.mock('../../context/AuthContext', () => ({ useAuth: () => ({ user: h.user, token: 'tok' }) }));
+vi.mock('../../services/socket', () => ({ getSocket: async () => ({ on: (n, f) => { sock.handlers[n] = f; }, off: () => {} }) }));
 vi.mock('../../context/ToastContext', () => ({ useToast: () => ({ showToast: h.showToast }) }));
 vi.mock('../../services/api', () => ({ getErrorMessage: (e, fallback) => e?.message || fallback, default: {} }));
 vi.mock('../../services/hrService', () => ({
@@ -27,6 +29,18 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('an employee', () => {
+  it('can pick Casual, Sick, Unpaid or Other as the leave type - there is no Earned option', async () => {
+    show();
+    const options = [...screen.getByLabelText('Type').querySelectorAll('option')].map((o) => o.textContent);
+    expect(options).toEqual(['Casual', 'Sick', 'Unpaid', 'Other']);
+  });
+
+  it('still shows leave that was saved earlier as Earned', async () => {
+    hrService.getMyLeave.mockResolvedValue({ success: true, data: [{ _id: 'old', type: 'earned', fromDate: '2026-06-01', toDate: '2026-06-02', days: 2, reason: 'Trip', status: 'approved' }] });
+    show();
+    expect(await screen.findByText('Earned')).toBeInTheDocument();
+  });
+
   it('submits a leave request', async () => {
     hrService.createLeave.mockResolvedValue({ success: true, message: 'Leave request submitted.', data: { _id: 'l1' } });
     show();
@@ -80,5 +94,27 @@ describe('an Admin', () => {
     show();
     expect(await screen.findByText('Leave requests awaiting your approval')).toBeInTheDocument();
     expect(screen.queryByText('Request leave')).not.toBeInTheDocument();
+  });
+});
+
+describe('an approver with the Leave page open', () => {
+  it('sees a newly requested leave appear at once, without refreshing', async () => {
+    sock.handlers = {};
+    hrService.getLeaveForApproval.mockResolvedValueOnce({ success: true, data: [] });
+    show();
+    await waitFor(() => expect(sock.handlers.notification).toBeTypeOf('function'));
+    hrService.getLeaveForApproval.mockResolvedValue({ success: true, data: [{ _id: 'n1', type: 'casual', fromDate: '2026-12-24', toDate: '2026-12-26', days: 3, reason: 'Family function', status: 'pending', user: { _id: 'e1', firstName: 'Ravi', lastName: 'Shah' } }] });
+    await act(async () => { sock.handlers.notification({ type: 'leave_requested' }); });
+    expect(await screen.findByText(/Ravi Shah/)).toBeInTheDocument();
+  });
+
+  it('ignores unrelated notifications', async () => {
+    sock.handlers = {};
+    hrService.getLeaveForApproval.mockResolvedValue({ success: true, data: [] });
+    show();
+    await waitFor(() => expect(sock.handlers.notification).toBeTypeOf('function'));
+    const calls = hrService.getLeaveForApproval.mock.calls.length;
+    await act(async () => { sock.handlers.notification({ type: 'chat_message' }); });
+    expect(hrService.getLeaveForApproval.mock.calls.length).toBe(calls);
   });
 });

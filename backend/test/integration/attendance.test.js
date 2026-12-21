@@ -117,6 +117,7 @@ test('a check-in after the shift start plus the grace period is flagged late, on
   const report = (await api('/report', { token: admin.token })).body.data;
   const lateRow = report.find((row) => row._id === String(today._id));
   assert.equal(lateRow.isLate, true);
+  assert.equal(lateRow.lateByMinutes, 120, '11:30 IST against a 09:30 shift start is two hours late, counted from the shift start');
 
   const mine = (await api('/me', { token: employee.token, headers: {} })).body.data;
   const mineRow = mine.find((row) => row.date === date);
@@ -126,6 +127,7 @@ test('a check-in after the shift start plus the grace period is flagged late, on
   assert.equal(onTime.success, true, onTime.message);
   const reportAfter = (await api('/report', { token: admin.token })).body.data;
   assert.equal(reportAfter.find((row) => row._id === String(today._id)).isLate, false);
+  assert.equal(reportAfter.find((row) => row._id === String(today._id)).lateByMinutes, 0);
 });
 
 test('correcting a record that does not exist is refused, not a server error', async () => {

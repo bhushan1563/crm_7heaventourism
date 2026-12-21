@@ -15,6 +15,8 @@ import {
   updateThread,
   adminListThreads,
   adminListMessages,
+  adminDeleteThread,
+  adminDeleteMessage,
   listChatPeople
 } from '../controllers/chatController.js';
 
@@ -40,5 +42,8 @@ router.patch('/threads/:id', checkRights('hr_chat', 'canCreate'), updateThread);
 // Admin audit: every thread, decrypted - a deliberate, explicit grant separate from ordinary chat access.
 router.get('/admin/threads', checkRights('hr_chat_admin', 'canUpdate'), adminListThreads);
 router.get('/admin/threads/:id/messages', checkRights('hr_chat_admin', 'canUpdate'), adminListMessages);
+// Permanent removal - for everybody, not just one person's view - so it needs the audit grant's delete right.
+router.delete('/admin/threads/:id', checkRights('hr_chat_admin', 'canDelete'), adminDeleteThread);
+router.delete('/admin/threads/:id/messages/:messageId', checkRights('hr_chat_admin', 'canDelete'), adminDeleteMessage);
 
 export default router;

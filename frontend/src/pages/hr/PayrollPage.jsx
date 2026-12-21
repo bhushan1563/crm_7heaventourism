@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { AlertCircle, Banknote, Receipt, RefreshCw, Wallet } from 'lucide-react';
+import { AlertCircle, Banknote, Plus, Receipt, RefreshCw, Trash2, Wallet } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import hrService from '../../services/hrService';
@@ -7,6 +7,7 @@ import { getErrorMessage } from '../../services/api';
 import PageLoader from '../../components/PageLoader';
 import { downloadPayslip } from '../../utils/payslipPdf';
 import PayslipViewer from '../../components/hr/payslip/PayslipViewer';
+import { totalsFromLines } from '../../utils/payslipLines';
 import '../itineraries.css';
 import '../../components/hr/hrShell.css';
 
@@ -14,11 +15,12 @@ const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'Ju
 const money = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
 const now = new Date();
 
-const EARNING_FIELDS = [['basicDA', 'Basic + DA'], ['hra', 'HRA'], ['cca', 'CCA'], ['otherAllowances', 'Other allowances']];
-const CONTRIBUTION_FIELDS = [['pfEmployee', 'PF (employee)'], ['pfEmployer', 'PF (employer)'], ['esi', 'ESI']];
-const DEDUCTION_FIELDS = [['professionalTax', 'Professional tax'], ['incomeTax', 'Income tax'], ['otherDeductions', 'Other deductions']];
-
-const blankAmounts = (fields) => Object.fromEntries(fields.map(([key]) => [key, '']));
+const KIND_GROUPS = [
+  { kind: 'earning', title: 'Earnings', add: 'Add an earning' },
+  { kind: 'deduction', title: 'Deductions', add: 'Add a deduction' },
+  { kind: 'employer', title: 'Employer contributions (not deducted from the pay)', add: 'Add an employer contribution' }
+];
+const toFormLines = (lines) => lines.map((l, i) => ({ id: `${l.key || 'new'}-${i}`, key: l.key || '', label: l.label, kind: l.kind, amount: l.amount ? String(l.amount) : '' }));
 
 const PayslipCard = ({ slip, company, footerNote, canEmail, onEmail }) => {
   const { showToast } = useToast();
@@ -104,9 +106,8 @@ const AdminPayroll = () => {
   const [userId, setUserId] = useState('');
   const [month, setMonth] = useState(now.getMonth() + 1);
   const [year, setYear] = useState(now.getFullYear());
-  const [earnings, setEarnings] = useState(blankAmounts(EARNING_FIELDS));
-  const [contributions, setContributions] = useState(blankAmounts(CONTRIBUTION_FIELDS));
-  const [deductions, setDeductions] = useState(blankAmounts(DEDUCTION_FIELDS));
+  const [lines, setLines] = useState([]); // this payslip's lines: the company's lines (or the employee's last payslip) to start with
+  const [startedFrom, setStartedFrom] = useState('');
   const [slips, setSlips] = useState([]);
   const [letterhead, setLetterhead] = useState({});
   const [loading, setLoading] = useState(true);
@@ -130,7 +131,30 @@ const AdminPayroll = () => {
   }, []);
   useEffect(() => { loadSlips(userId); }, [userId, loadSlips]);
 
-  const amount = (key, map) => Number(map[key]) || 0;
+  // The form starts from the employee's latest payslip (same lines, same amounts) or, for a first payslip, the company's own
+  // lines with their default amounts. Everything can then be changed, added to or removed for this payslip.
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      try {
+        const res = await hrService.getPayslipForm(userId);
+        if (!alive || !res.success) return;
+        if (res.data.latest) {
+          setLines(toFormLines(res.data.latest.lines));
+          setStartedFrom(`Started from their ${MONTH_NAMES[res.data.latest.month - 1]} ${res.data.latest.year} payslip.`);
+        } else {
+          setLines(toFormLines(res.data.components.map((c) => ({ key: c.key, label: c.label, kind: c.kind, amount: c.defaultAmount }))));
+          setStartedFrom(userId ? 'Started from the company\'s default lines.' : '');
+        }
+      } catch { /* the form stays as it was */ }
+    })();
+    return () => { alive = false; };
+  }, [userId]);
+
+  const patchLine = (id, patch) => setLines((list) => list.map((l) => (l.id === id ? { ...l, ...patch } : l)));
+  const removeLine = (id) => setLines((list) => list.filter((l) => l.id !== id));
+  const addLine = (kind) => setLines((list) => [...list, { id: `new-${Date.now()}-${list.length}`, key: '', label: '', kind, amount: '' }]);
+  const totals = totalsFromLines(lines.map((l) => ({ kind: l.kind, amount: Number(l.amount) || 0 })));
 
   const generate = async (e) => {
     e.preventDefault();
@@ -141,9 +165,7 @@ const AdminPayroll = () => {
         userId,
         month: Number(month),
         year: Number(year),
-        earnings: Object.fromEntries(EARNING_FIELDS.map(([key]) => [key, amount(key, earnings)])),
-        contributions: Object.fromEntries(CONTRIBUTION_FIELDS.map(([key]) => [key, amount(key, contributions)])),
-        deductions: Object.fromEntries(DEDUCTION_FIELDS.map(([key]) => [key, amount(key, deductions)]))
+        lines: lines.map((l) => ({ ...(l.key ? { key: l.key } : {}), label: l.label.trim(), kind: l.kind, amount: Number(l.amount) || 0 }))
       };
       const res = await hrService.generatePayslip(payload);
       if (res.success) {
@@ -198,24 +220,27 @@ const AdminPayroll = () => {
             <input id="payroll-year" type="number" className="form-input" value={year} onChange={(e) => setYear(e.target.value)} />
           </div>
 
-          {EARNING_FIELDS.map(([key, label]) => (
-            <div className="form-group" key={key}>
-              <label className="form-label" htmlFor={`earn-${key}`}>{label}</label>
-              <input id={`earn-${key}`} type="number" inputMode="decimal" min="0" max="10000000" step="0.01" className="form-input" value={earnings[key]} onChange={(e) => setEarnings((m) => ({ ...m, [key]: e.target.value }))} />
-            </div>
-          ))}
-          {CONTRIBUTION_FIELDS.map(([key, label]) => (
-            <div className="form-group" key={key}>
-              <label className="form-label" htmlFor={`contrib-${key}`}>{label}</label>
-              <input id={`contrib-${key}`} type="number" inputMode="decimal" min="0" max="10000000" step="0.01" className="form-input" value={contributions[key]} onChange={(e) => setContributions((m) => ({ ...m, [key]: e.target.value }))} />
-            </div>
-          ))}
-          {DEDUCTION_FIELDS.map(([key, label]) => (
-            <div className="form-group" key={key}>
-              <label className="form-label" htmlFor={`ded-${key}`}>{label}</label>
-              <input id={`ded-${key}`} type="number" inputMode="decimal" min="0" max="10000000" step="0.01" className="form-input" value={deductions[key]} onChange={(e) => setDeductions((m) => ({ ...m, [key]: e.target.value }))} />
-            </div>
-          ))}
+          <div className="hr-payroll-lines" style={{ gridColumn: '1 / -1' }}>
+            {startedFrom && <p className="hr-queue-meta">{startedFrom} Change any amount, rename a line, remove it, or add a line just for this payslip.</p>}
+            {KIND_GROUPS.map((g) => {
+              const rows = lines.filter((l) => l.kind === g.kind);
+              return (
+                <fieldset className="hr-line-group" key={g.kind}>
+                  <legend>{g.title}</legend>
+                  {rows.length === 0 && <p className="hr-queue-meta"><em>None on this payslip.</em></p>}
+                  {rows.map((l) => (
+                    <div className="hr-line-row" key={l.id}>
+                      <input className="form-input hr-line-name" aria-label={`Name of line ${l.label || '(new)'}`} placeholder="Name of the line" value={l.label} maxLength={40} onChange={(e) => patchLine(l.id, { label: e.target.value })} />
+                      <input className="form-input hr-line-amount" aria-label={l.label || 'New line'} type="number" inputMode="decimal" min="0" max="10000000" step="0.01" placeholder="0" value={l.amount} onChange={(e) => patchLine(l.id, { amount: e.target.value })} />
+                      <span className="hr-line-tools"><button type="button" className="hr-chat-widget-icon-btn is-danger" aria-label={`Remove ${l.label || 'this line'}`} onClick={() => removeLine(l.id)}><Trash2 size={15} /></button></span>
+                    </div>
+                  ))}
+                  <button type="button" className="btn btn-outline btn-sm" onClick={() => addLine(g.kind)}><Plus size={14} /> {g.add}</button>
+                </fieldset>
+              );
+            })}
+            <p className="hr-payroll-totals" aria-live="polite">Gross {money(totals.grossEarnings)} - Deductions {money(totals.totalDeductions)} = <strong>Net payable {money(totals.netPayable)}</strong></p>
+          </div>
 
           <div className="page-actions">
             <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? 'Generating…' : 'Generate payslip'}</button>

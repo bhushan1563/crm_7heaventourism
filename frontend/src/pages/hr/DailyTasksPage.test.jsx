@@ -33,7 +33,42 @@ describe('an employee', () => {
     show();
     expect(await screen.findByText('Call the vendor')).toBeInTheDocument();
     await userEvent.selectOptions(screen.getByLabelText('Status for Call the vendor'), 'done');
-    await waitFor(() => expect(hrService.updateTaskStatus).toHaveBeenCalledWith('t1', 'done'));
+    // Nothing is saved until the person presses Save - the comment box opens first.
+    expect(hrService.updateTaskStatus).not.toHaveBeenCalled();
+    await userEvent.type(screen.getByLabelText(/Comment/), 'Vendor confirmed by phone');
+    await userEvent.click(screen.getByRole('button', { name: 'Save status' }));
+    await waitFor(() => expect(hrService.updateTaskStatus).toHaveBeenCalledWith('t1', 'done', 'Vendor confirmed by phone'));
+  });
+
+  it('can save a status change without any comment', async () => {
+    h.user = { _id: 'u1', firstName: 'Asha', lastName: 'Rao', role: 'Sales' };
+    hrService.getMyTasks.mockResolvedValue({ success: true, data: [task] });
+    hrService.updateTaskStatus.mockResolvedValue({ success: true, data: { ...task, status: 'in_progress' } });
+    show();
+    await screen.findByText('Call the vendor');
+    await userEvent.selectOptions(screen.getByLabelText('Status for Call the vendor'), 'in_progress');
+    await userEvent.click(screen.getByRole('button', { name: 'Save status' }));
+    await waitFor(() => expect(hrService.updateTaskStatus).toHaveBeenCalledWith('t1', 'in_progress', ''));
+  });
+
+  it('can add only a comment, and sees the history of comments', async () => {
+    h.user = { _id: 'u1', firstName: 'Asha', lastName: 'Rao', role: 'Sales' };
+    const withHistory = { ...task, history: [{ at: '2026-12-20T10:00:00Z', byName: 'Admin User', fromStatus: 'pending', toStatus: 'pending', comment: 'Please hurry' }] };
+    hrService.getMyTasks.mockResolvedValue({ success: true, data: [withHistory] });
+    hrService.updateTaskStatus.mockResolvedValue({ success: true, message: 'Comment added.', data: { ...withHistory, history: [...withHistory.history, { at: '2026-12-21T10:00:00Z', byName: 'Asha Rao', fromStatus: 'pending', toStatus: 'pending', comment: 'On it' }] } });
+    show();
+    await screen.findByText('Call the vendor');
+    await userEvent.click(screen.getByRole('button', { name: /Comments \(1\)/ }));
+    expect(screen.getByText('Please hurry')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Add comment' }));
+    // With no status change, saving is disabled until something is written.
+    const [, save] = screen.getAllByRole('button', { name: 'Add comment' });
+    expect(save).toBeDisabled();
+    await userEvent.type(screen.getByLabelText(/Comment/), 'On it');
+    expect(save).toBeEnabled();
+    await userEvent.click(save);
+    await waitFor(() => expect(hrService.updateTaskStatus).toHaveBeenCalledWith('t1', 'pending', 'On it'));
+    expect(await screen.findByText('On it')).toBeInTheDocument();
   });
 
   it('has no assign form or admin board', async () => {
