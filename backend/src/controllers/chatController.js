@@ -31,16 +31,22 @@ const otherParticipants = (thread, userId) => thread.participants.filter((p) => 
 
 const isParticipant = (thread, userId) => thread.participants.some((p) => String(p._id || p) === String(userId));
 
-const decryptMessage = (message) => ({
-  _id: message._id,
-  thread: message.thread,
-  sender: message.sender,
-  senderName: message.senderName,
-  text: decryptText(message),
-  attachments: message.attachments,
-  readBy: message.readBy,
-  createdAt: message.createdAt
-});
+/** `forAdmin` is the one case a deleted message is still shown in full - the Chat Audit screen, gated by its own
+ * separate hr_chat_admin grant (see routes/chatRoutes.js). Everyone else just sees "Message deleted". */
+const decryptMessage = (message, { forAdmin = false } = {}) => {
+  const hidden = !forAdmin && message.deletedAt;
+  return {
+    _id: message._id,
+    thread: message.thread,
+    sender: message.sender,
+    senderName: message.senderName,
+    text: hidden ? null : decryptText(message),
+    attachments: hidden ? [] : message.attachments,
+    deletedAt: message.deletedAt || null,
+    readBy: message.readBy,
+    createdAt: message.createdAt
+  };
+};
 
 const threadSummary = async (thread, userId) => {
   const last = await ChatMessageModel.findOne({ thread: thread._id }).sort({ createdAt: -1 });
@@ -50,18 +56,20 @@ const threadSummary = async (thread, userId) => {
     name: thread.name,
     participants: thread.participants,
     lastMessageAt: thread.lastMessageAt,
-    lastMessagePreview: last ? decryptText(last).slice(0, 80) : '',
+    lastMessagePreview: last ? (last.deletedAt ? 'Message deleted.' : decryptText(last).slice(0, 80)) : '',
+    muted: (thread.mutedBy || []).some((id) => String(id) === String(userId)),
     unreadCount: await ChatMessageModel.countDocuments({
       thread: thread._id,
       sender: { $ne: userId },
-      'readBy.user': { $ne: userId }
+      'readBy.user': { $ne: userId },
+      deletedAt: null
     })
   };
 };
 
 export const listThreads = async (req, res) => {
   try {
-    const threads = await ChatThreadModel.find({ participants: req.user._id })
+    const threads = await ChatThreadModel.find({ participants: req.user._id, hiddenFor: { $ne: req.user._id } })
       .populate('participants', 'firstName lastName email avatar')
       .sort({ lastMessageAt: -1, createdAt: -1 });
     const data = await Promise.all(threads.map((t) => threadSummary(t, req.user._id)));
@@ -139,6 +147,8 @@ export const sendMessage = async (req, res) => {
       readBy: [{ user: req.user._id }]
     });
     thread.lastMessageAt = message.createdAt;
+    // New activity surfaces the conversation again for anyone who had hidden it (see removeThreadForMe).
+    thread.hiddenFor = [];
     await thread.save();
 
     const recipients = otherParticipants(thread, req.user._id);
@@ -146,8 +156,10 @@ export const sendMessage = async (req, res) => {
     for (const recipient of recipients) {
       emitToUser(recipient._id, 'chat:message', { ...decrypted, thread: thread._id });
     }
+    const mutedSet = new Set((thread.mutedBy || []).map(String));
+    const toNotify = recipients.filter((r) => !mutedSet.has(String(r._id)));
     notifyUsers(
-      recipients.map((r) => r._id),
+      toNotify.map((r) => r._id),
       { type: 'chat_message', title: `New message from ${decrypted.senderName}`, body: text ? text.slice(0, 120) : 'Sent a photo', link: `/hr/chat/${thread._id}` }
     ).catch(() => {});
 
@@ -172,6 +184,102 @@ export const markThreadRead = async (req, res) => {
   }
 };
 
+/** Anyone may delete their own message (not a colleague's) - it is soft-deleted so Admin audit can still see it. */
+export const deleteMessage = async (req, res) => {
+  try {
+    const thread = await ChatThreadModel.findById(req.params.id);
+    if (!thread || !isParticipant(thread, req.user._id)) return fail(res, 'Conversation not found.');
+    const message = await ChatMessageModel.findOne({ _id: req.params.messageId, thread: thread._id });
+    if (!message) return fail(res, 'Message not found.');
+    if (String(message.sender) !== String(req.user._id)) return fail(res, 'You can only delete your own messages.');
+
+    if (!message.deletedAt) {
+      message.deletedAt = new Date();
+      message.deletedBy = req.user._id;
+      await message.save();
+    }
+    for (const recipient of otherParticipants(thread, req.user._id)) {
+      emitToUser(recipient._id, 'chat:message-deleted', { thread: thread._id, messageId: message._id });
+    }
+    res.json({ success: true, data: { _id: message._id, deletedAt: message.deletedAt } });
+  } catch (error) {
+    fail(res, friendlyMessage(error, 'Failed to delete the message'));
+  }
+};
+
+/** Removing a conversation from one's own view: for a direct chat that just hides it for this person (it reappears
+ * the moment the other side writes again); for a group it means leaving - the group itself, and the history, stay
+ * intact for everyone else. */
+export const removeThreadForMe = async (req, res) => {
+  try {
+    const thread = await ChatThreadModel.findById(req.params.id);
+    if (!thread || !isParticipant(thread, req.user._id)) return fail(res, 'Conversation not found.');
+
+    if (thread.type === 'group') {
+      thread.participants = thread.participants.filter((p) => String(p) !== String(req.user._id));
+      thread.mutedBy = (thread.mutedBy || []).filter((id) => String(id) !== String(req.user._id));
+    } else if (!thread.hiddenFor.some((id) => String(id) === String(req.user._id))) {
+      thread.hiddenFor.push(req.user._id);
+    }
+    await thread.save();
+    res.json({ success: true, message: thread.type === 'group' ? 'You left the group.' : 'Conversation removed.' });
+  } catch (error) {
+    fail(res, friendlyMessage(error, 'Failed to remove the conversation'));
+  }
+};
+
+/** Mutes/unmutes a conversation for the caller only - messages still arrive and still count unread, they just
+ * never trigger the bell or a push notification. */
+export const setThreadMuted = async (req, res) => {
+  try {
+    const thread = await ChatThreadModel.findById(req.params.id);
+    if (!thread || !isParticipant(thread, req.user._id)) return fail(res, 'Conversation not found.');
+
+    const muted = Boolean(req.body.muted);
+    const already = (thread.mutedBy || []).some((id) => String(id) === String(req.user._id));
+    if (muted && !already) thread.mutedBy.push(req.user._id);
+    if (!muted && already) thread.mutedBy = thread.mutedBy.filter((id) => String(id) !== String(req.user._id));
+    await thread.save();
+    res.json({ success: true, data: { muted } });
+  } catch (error) {
+    fail(res, friendlyMessage(error, 'Failed to update notification settings'));
+  }
+};
+
+/** Renaming a group, or adding/removing its members - any current member may do this, the same right that lets
+ * them start a group chat in the first place (see routes/chatRoutes.js). Direct chats can't be renamed/managed:
+ * their two participants are fixed. */
+export const updateThread = async (req, res) => {
+  try {
+    const thread = await ChatThreadModel.findById(req.params.id);
+    if (!thread || !isParticipant(thread, req.user._id)) return fail(res, 'Conversation not found.');
+    if (thread.type !== 'group') return fail(res, 'Only group chats can be renamed or managed.');
+
+    const { name, addParticipantIds, removeParticipantIds } = req.body;
+    if (name !== undefined) {
+      const trimmed = String(name).trim();
+      if (!trimmed) return fail(res, 'The group needs a name.');
+      thread.name = trimmed;
+    }
+    if (Array.isArray(addParticipantIds) && addParticipantIds.length) {
+      const users = await UserModel.find({ _id: { $in: addParticipantIds }, deleted: false }).select('_id');
+      const existing = new Set(thread.participants.map((p) => String(p)));
+      for (const u of users) if (!existing.has(String(u._id))) thread.participants.push(u._id);
+    }
+    if (Array.isArray(removeParticipantIds) && removeParticipantIds.length) {
+      const removeSet = new Set(removeParticipantIds.map(String));
+      thread.participants = thread.participants.filter((p) => !removeSet.has(String(p)));
+    }
+    if (thread.participants.length < 2) return fail(res, 'A group needs at least two people.');
+
+    await thread.save();
+    await thread.populate('participants', 'firstName lastName email avatar');
+    res.json({ success: true, message: 'Group updated.', data: await threadSummary(thread, req.user._id) });
+  } catch (error) {
+    fail(res, friendlyMessage(error, 'Failed to update the group'));
+  }
+};
+
 /** Admin audit: every thread, and the decrypted messages of any one of them - gated by hr_chat_admin, a separate,
  * explicit grant from ordinary chat access (see routes/chatRoutes.js). */
 export const adminListThreads = async (req, res) => {
@@ -189,7 +297,7 @@ export const adminListMessages = async (req, res) => {
     const thread = await ChatThreadModel.findById(req.params.id);
     if (!thread) return fail(res, 'Conversation not found.');
     const messages = await ChatMessageModel.find({ thread: thread._id }).sort({ createdAt: 1 });
-    res.json({ success: true, data: messages.map(decryptMessage) });
+    res.json({ success: true, data: messages.map((m) => decryptMessage(m, { forAdmin: true })) });
   } catch (error) {
     fail(res, friendlyMessage(error, 'Failed to load the conversation'));
   }

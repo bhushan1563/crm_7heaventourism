@@ -104,3 +104,80 @@ test('the people list excludes deleted/SuperAdmin accounts and oneself', async (
   assert.ok(!people.some((p) => String(p._id) === String(asha.user._id)));
   assert.ok(people.some((p) => String(p._id) === String(raj.user._id)));
 });
+
+test('the sender can delete their own message - it shows "Message deleted" to everyone but Admin', async () => {
+  const threads = (await api('/threads', { token: asha.token })).body.data;
+  const thread = threads[0];
+  const sent = (await api(`/threads/${thread._id}/messages`, { method: 'POST', token: asha.token, json: { text: 'oops, wrong thread' } })).body;
+
+  const refusedByOther = (await api(`/threads/${thread._id}/messages/${sent.data._id}`, { method: 'DELETE', token: raj.token })).body;
+  assert.equal(refusedByOther.success, false);
+  assert.match(refusedByOther.message, /your own messages/);
+
+  const deleted = (await api(`/threads/${thread._id}/messages/${sent.data._id}`, { method: 'DELETE', token: asha.token })).body;
+  assert.equal(deleted.success, true, deleted.message);
+
+  const asRecipient = (await api(`/threads/${thread._id}/messages`, { token: raj.token })).body.data;
+  const seen = asRecipient.find((m) => String(m._id) === String(sent.data._id));
+  assert.equal(seen.text, null);
+  assert.ok(seen.deletedAt);
+
+  const adminThreads = (await api('/admin/threads', { token: admin.token })).body.data;
+  const adminMessages = (await api(`/admin/threads/${adminThreads.find((t) => String(t._id) === String(thread._id))._id}/messages`, { token: admin.token })).body.data;
+  const auditedCopy = adminMessages.find((m) => String(m._id) === String(sent.data._id));
+  assert.equal(auditedCopy.text, 'oops, wrong thread');
+});
+
+test('deleting a direct conversation hides it only for me, and a new message brings it back', async () => {
+  const threads = (await api('/threads', { token: asha.token })).body.data;
+  const thread = threads[0];
+
+  const removed = (await api(`/threads/${thread._id}`, { method: 'DELETE', token: asha.token })).body;
+  assert.equal(removed.success, true, removed.message);
+
+  const ashaThreads = (await api('/threads', { token: asha.token })).body.data;
+  assert.ok(!ashaThreads.some((t) => String(t._id) === String(thread._id)));
+
+  const rajThreads = (await api('/threads', { token: raj.token })).body.data;
+  assert.ok(rajThreads.some((t) => String(t._id) === String(thread._id)), 'it must still be there for the other person');
+
+  await api(`/threads/${thread._id}/messages`, { method: 'POST', token: raj.token, json: { text: 'you still there?' } });
+  const ashaAgain = (await api('/threads', { token: asha.token })).body.data;
+  assert.ok(ashaAgain.some((t) => String(t._id) === String(thread._id)), 'a new message must bring it back');
+});
+
+test('muting a conversation stops it generating a new unread notification, but not the message itself', async () => {
+  const threads = (await api('/threads', { token: asha.token })).body.data;
+  const thread = threads[0];
+
+  const muted = (await api(`/threads/${thread._id}/mute`, { method: 'PATCH', token: asha.token, json: { muted: true } })).body;
+  assert.equal(muted.success, true);
+  assert.equal(muted.data.muted, true);
+
+  await api(`/threads/${thread._id}/messages`, { method: 'POST', token: raj.token, json: { text: 'quiet message' } });
+  const ashaThreads = (await api('/threads', { token: asha.token })).body.data;
+  const seen = ashaThreads.find((t) => String(t._id) === String(thread._id));
+  assert.equal(seen.muted, true);
+  assert.ok(seen.unreadCount >= 1, 'it still arrives and still counts unread - only the ping is silenced');
+});
+
+test('any member can rename a group and add/remove people; a direct chat cannot be renamed', async () => {
+  const vera = await app.makeUser('Ops', { hrStatus: 'verified' });
+  const group = (await api('/threads', { method: 'POST', token: asha.token, json: { type: 'group', name: 'Ops team', participantIds: [String(raj.user._id)] } })).body.data;
+  assert.equal(group.type, 'group');
+
+  const renamed = (await api(`/threads/${group._id}`, { method: 'PATCH', token: raj.token, json: { name: 'Ops & Sales', addParticipantIds: [String(vera.user._id)] } })).body;
+  assert.equal(renamed.success, true, renamed.message);
+  assert.equal(renamed.data.name, 'Ops & Sales');
+
+  const left = (await api(`/threads/${group._id}`, { method: 'DELETE', token: raj.token })).body;
+  assert.equal(left.success, true);
+  assert.match(left.message, /left the group/);
+  const rajThreads = (await api('/threads', { token: raj.token })).body.data;
+  assert.ok(!rajThreads.some((t) => String(t._id) === String(group._id)));
+
+  const direct = (await api('/threads', { token: asha.token })).body.data.find((t) => t.type === 'direct');
+  const directRename = (await api(`/threads/${direct._id}`, { method: 'PATCH', token: asha.token, json: { name: 'nope' } })).body;
+  assert.equal(directRename.success, false);
+  assert.match(directRename.message, /only group chats/i);
+});

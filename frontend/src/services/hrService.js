@@ -45,6 +45,10 @@ export const hrService = {
   listMessages: async (threadId, before) => (await api.get(`/hr/chat/threads/${threadId}/messages`, { params: before ? { before } : {} })).data,
   sendMessage: async (threadId, payload) => (await api.post(`/hr/chat/threads/${threadId}/messages`, payload)).data,
   markThreadRead: async (threadId) => (await api.patch(`/hr/chat/threads/${threadId}/read`)).data,
+  deleteMessage: async (threadId, messageId) => (await api.delete(`/hr/chat/threads/${threadId}/messages/${messageId}`)).data,
+  removeThread: async (threadId) => (await api.delete(`/hr/chat/threads/${threadId}`)).data,
+  setThreadMuted: async (threadId, muted) => (await api.patch(`/hr/chat/threads/${threadId}/mute`, { muted })).data,
+  updateThread: async (threadId, payload) => (await api.patch(`/hr/chat/threads/${threadId}`, payload)).data,
   adminListThreads: async () => (await api.get('/hr/chat/admin/threads')).data,
   adminListMessages: async (threadId) => (await api.get(`/hr/chat/admin/threads/${threadId}/messages`)).data,
 
