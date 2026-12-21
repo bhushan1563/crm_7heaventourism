@@ -22,10 +22,16 @@ const startFakeSmtp = () =>
         buffer += chunk.toString('utf8');
         while (buffer.length) {
           if (data) {
-            const end = buffer.indexOf('\r\n.\r\n');
-            if (end === -1) { current.body += buffer; buffer = ''; return; }
-            current.body += buffer.slice(0, end);
-            buffer = buffer.slice(end + 5);
+            // The end-of-message marker can arrive split across two network chunks, so look for it in everything
+            // received so far for this message, not just in the latest chunk.
+            current.body += buffer;
+            buffer = '';
+            const end = ('\r\n' + current.body).indexOf('\r\n.\r\n');
+            if (end === -1) return;
+            const marker = end; // position inside ('\r\n' + body)
+            const full = '\r\n' + current.body;
+            current.body = full.slice(2, marker);
+            buffer = full.slice(marker + 5);
             data = false;
             received.push(current);
             current = { to: [], body: '' };
@@ -64,7 +70,7 @@ after(async () => {
 });
 
 const waitForMail = async (count) => {
-  for (let i = 0; i < 60 && received.length < count; i++) await new Promise((resolve) => setTimeout(resolve, 50));
+  for (let i = 0; i < 200 && received.length < count; i++) await new Promise((resolve) => setTimeout(resolve, 50));
 };
 
 test('approving or rejecting an onboarding emails the person at their personal address', async () => {

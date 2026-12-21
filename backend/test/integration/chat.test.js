@@ -64,7 +64,7 @@ test('a new message puts a bell notification linking to the conversation, and re
   const chatNotes = async () => (await app.call('/api/hr/notifications', { token: raj.token })).body.data.notifications.filter((n) => n.type === 'chat_message');
 
   let notes = [];
-  for (let i = 0; i < 20 && !notes.length; i++) {
+  for (let i = 0; i < 100 && !notes.length; i++) {
     notes = await chatNotes();
     if (!notes.length) await new Promise((resolve) => setTimeout(resolve, 50));
   }

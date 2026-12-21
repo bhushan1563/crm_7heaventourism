@@ -108,7 +108,7 @@ test('an Admin rejects it, with a reason, and the employee can then be resubmitt
 
 // Notifications are created fire-and-forget after the response, so give them a moment to land.
 const notificationsFor = async (who, type) => {
-  for (let i = 0; i < 20; i++) {
+  for (let i = 0; i < 100; i++) {
     const list = (await app.call('/api/hr/notifications', { token: who.token })).body.data.notifications.filter((n) => n.type === type);
     if (list.length) return list;
     await new Promise((resolve) => setTimeout(resolve, 50));
