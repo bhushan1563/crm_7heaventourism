@@ -8,8 +8,10 @@ const fail = (res, message) => res.status(200).json({ success: false, message })
 export const listEmployees = async (req, res) => {
   try {
     // Admins aren't employees in the HR sense - they don't punch in, don't get a payslip, and shouldn't be
-    // mistaken for one in the directory or the payroll dropdown.
-    const employees = await UserModel.find({ deleted: false, role: { $nin: ['Admin', 'SuperAdmin'] } })
+    // mistaken for one in the directory or the payroll dropdown. An account that has not yet submitted onboarding
+    // documents, or whose submission is still awaiting Admin review, isn't an "employee" in this directory yet
+    // either - it stays visible only in the Onboarding review queue until Admin verifies it.
+    const employees = await UserModel.find({ deleted: false, role: { $nin: ['Admin', 'SuperAdmin'] }, hrStatus: 'verified' })
       .select('firstName lastName email role department employeeId hrStatus notificationEmail active avatar hrProfile.dateOfBirth hrProfile.dateOfJoining')
       .populate('department', 'name')
       .sort({ firstName: 1, lastName: 1 });

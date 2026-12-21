@@ -60,7 +60,7 @@ describe('the HR dashboard', () => {
   });
 
   it('shows an Admin a team-wide overview instead of their own stats', async () => {
-    hrService.listEmployees.mockResolvedValue({ success: true, data: [{ _id: 'e1', firstName: 'Ankit', lastName: 'Patel' }, { _id: 'e2', firstName: 'Sneha', lastName: 'Patil' }] });
+    hrService.listEmployees.mockResolvedValue({ success: true, data: [{ _id: 'e1', firstName: 'Ankit', lastName: 'Patel', hrStatus: 'verified' }, { _id: 'e2', firstName: 'Sneha', lastName: 'Patil', hrStatus: 'verified' }] });
     hrService.getAttendanceReport.mockResolvedValue({ success: true, data: [{ _id: 'a1', user: { _id: 'e1' }, status: 'present', checkIn: { time: '2026-12-20T03:42:00.000Z' } }] });
     hrService.listAllTasks.mockResolvedValue({ success: true, data: [{ _id: 't1', status: 'pending' }] });
     hrService.listThreads.mockResolvedValue({ success: true, data: [{ _id: 'th1', unreadCount: 3 }] });
@@ -76,7 +76,7 @@ describe('the HR dashboard', () => {
   it("never shows an Admin account itself as present/absent/on-leave - Admins don't punch in", async () => {
     hrService.listEmployees.mockResolvedValue({
       success: true,
-      data: [{ _id: 'admin1', firstName: 'Admin', lastName: 'User', role: 'Admin' }, { _id: 'e1', firstName: 'Ankit', lastName: 'Patel', role: 'Sales' }]
+      data: [{ _id: 'admin1', firstName: 'Admin', lastName: 'User', role: 'Admin' }, { _id: 'e1', firstName: 'Ankit', lastName: 'Patel', role: 'Sales', hrStatus: 'verified' }]
     });
     hrService.getAttendanceReport.mockResolvedValue({ success: true, data: [{ _id: 'a1', user: { _id: 'e1' }, status: 'present', checkIn: { time: '2026-12-20T03:42:00.000Z' } }] });
     hrService.listAllTasks.mockResolvedValue({ success: true, data: [] });
