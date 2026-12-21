@@ -37,7 +37,7 @@ describe('an employee', () => {
     h.user = { _id: 'u1', firstName: 'Asha', lastName: 'Rao', role: 'Sales' };
     hrService.listPayslips.mockResolvedValue({ success: true, data: [slip] });
     show();
-    expect(await screen.findByText('December 2026')).toBeInTheDocument();
+    expect((await screen.findAllByText('December 2026')).length).toBeGreaterThan(0);
     expect(screen.queryByRole('button', { name: /email payslip/i })).not.toBeInTheDocument();
   });
 
@@ -46,7 +46,36 @@ describe('an employee', () => {
     hrService.listPayslips.mockResolvedValue({ success: true, data: [slip] });
     show();
     await userEvent.click(await screen.findByRole('button', { name: /download pdf/i }));
-    await waitFor(() => expect(downloadPayslip).toHaveBeenCalledWith(slip));
+    await waitFor(() => expect(downloadPayslip).toHaveBeenCalled());
+    expect(downloadPayslip.mock.calls[0][0]).toEqual(slip);
+  });
+});
+
+describe('the payslip shown in the app is the same page as the PDF', () => {
+  it('shows the company letterhead from HR Settings, the employee, both tables and the net payable in words', async () => {
+    h.user = { _id: 'u1', firstName: 'Asha', lastName: 'Rao', role: 'Sales' };
+    const full = { ...slip, generatedAt: '2026-12-05T07:00:00Z', generatedByName: 'Meera Admin', user: { firstName: 'Asha', lastName: 'Rao', employeeId: 'EMP-4F2A91', role: 'Sales', email: 'asha@x.com', department: { name: 'Operations' } } };
+    hrService.listPayslips.mockResolvedValue({ success: true, data: [full], company: { name: 'Seven Heaven Holidays', tagline: 'Journeys', address: 'Alkapuri, Vadodara', phone: '+91 99999 11111', email: 'hr@example.com', website: 'example.com' }, footerNote: 'Computer generated.' });
+    show();
+    await screen.findAllByText('December 2026');
+    expect(screen.getByText('Seven Heaven Holidays')).toBeInTheDocument();
+    expect(screen.getByText('PAYSLIP')).toBeInTheDocument();
+    expect(screen.getByText('Asha Rao')).toBeInTheDocument();
+    expect(screen.getByText('EMP-4F2A91')).toBeInTheDocument();
+    expect(screen.getByText('Operations')).toBeInTheDocument();
+    expect(screen.getByText('Gross earnings')).toBeInTheDocument();
+    expect(screen.getByText('Total deductions')).toBeInTheDocument();
+    expect(screen.getByText('Twenty Three Thousand Rupees Only')).toBeInTheDocument();
+    expect(screen.getByText('Computer generated.')).toBeInTheDocument();
+    expect(screen.getByText(/Generated on 5 December 2026 by Meera Admin/)).toBeInTheDocument();
+  });
+
+  it('falls back to the default letterhead when none is sent', async () => {
+    h.user = { _id: 'u1', firstName: 'Asha', lastName: 'Rao', role: 'Sales' };
+    hrService.listPayslips.mockResolvedValue({ success: true, data: [slip] });
+    show();
+    await screen.findAllByText('December 2026');
+    expect(screen.getByText('7HEAVEN TOURISM')).toBeInTheDocument();
   });
 });
 

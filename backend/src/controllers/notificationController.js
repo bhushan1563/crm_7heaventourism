@@ -2,6 +2,7 @@ import NotificationModel from '../models/Notification.js';
 import UserModel from '../models/User.js';
 import { friendlyMessage } from '../utils/errors.js';
 import { isPushConfigured, sendPushToUser } from '../utils/webPush.js';
+import { emitToUser } from '../realtime/io.js';
 
 const fail = (res, message) => res.status(200).json({ success: false, message });
 
@@ -45,6 +46,20 @@ export const deleteNotification = async (req, res) => {
     res.json({ success: true });
   } catch (error) {
     fail(res, friendlyMessage(error, 'Failed to remove the notification'));
+  }
+};
+
+/** The person opened the page a notification points to: every notification of theirs for that page is done with. Other
+ * open tabs/devices of theirs are told so their bells clear too. */
+export const markSeenByLink = async (req, res) => {
+  try {
+    const link = req.body?.link;
+    if (typeof link !== 'string' || !link.startsWith('/') || link.length > 300) return fail(res, 'link must be a page path.');
+    await NotificationModel.deleteMany({ user: req.user._id, link });
+    emitToUser(req.user._id, 'notification:removed', { link });
+    res.json({ success: true });
+  } catch (error) {
+    fail(res, friendlyMessage(error, 'Failed to update your notifications'));
   }
 };
 

@@ -106,7 +106,7 @@ async function openPage(port, url = 'about:blank') {
 
 const results = [];
 // A fresh, isolated browser per person (tabs of one Chrome profile share localStorage, so two users must never share one).
-async function session(user, url, w = 1200, h = 800) { const b = await launch(w, h); const p = await openPage(b.port); await p.login(user, url); return p; }
+async function session(user, url, w = 1200, h = 800) { const b = await launch(w, h); const p = await openPage(b.port); await p.login(user, url); p.kill = () => { p.close(); b.proc.kill(); }; return p; }
 const check = (name, ok, extra = '') => { results.push([name, ok]); log(`${ok ? 'PASS' : 'FAIL'}  ${name}${extra ? '  - ' + extra : ''}`); };
 const sockets = () => [...getIO().of('/').sockets.values()];
 const transports = () => sockets().map((s) => s.conn.transport.name).join(',');
@@ -164,6 +164,9 @@ try {
   await api(`/threads/${TID}/messages`, { method: 'POST', token: A.token, json: { text: 'second-device check' } });
   check('a second logged-in session of B also receives it live', await until('B2', async () => (await pb2.text()).includes('second-device check'), 5000).then(() => true).catch(() => false));
   check('...and so does B\'s first session', await until('B1', async () => (await pb.text()).includes('second-device check'), 5000).then(() => true).catch(() => false));
+  // B's second session has done its job. While it stays open on this chat it keeps reading new messages, which (by design: read on any device
+  // clears the notification everywhere) would remove the dashboard popup this script checks next.
+  pb2.kill();
 
   // --- network loss + recovery: B goes offline, A sends, B comes back, the missed message appears by itself
   await pb.offline(true); await sleep(1500);
@@ -191,7 +194,7 @@ try {
   const rect = await pb.eval(`(() => { const r = document.querySelector('.hr-popup').getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom, w: window.innerWidth }; })()`);
   check('on a phone the popup fits inside the screen width', rect.l >= 0 && rect.r <= rect.w, JSON.stringify(rect));
   check('...and sits below the header', rect.t >= 56, `top=${rect.t}`);
-  const dismissOk = await pb.eval(`(() => { document.querySelector('.hr-popup-close').click(); return true; })()`) && await until('dismissed', async () => !(await pb.eval(`!!document.querySelector('.hr-popup')`)), 3000).then(() => true).catch(() => false);
+  const dismissOk = await pb.eval(`(() => { document.querySelector('.hr-popup .hr-popup-close').click(); return true; })()`) && await until('dismissed', async () => !(await pb.eval(`!!document.querySelector('.hr-popup')`)), 3000).then(() => true).catch(() => false);
   check('Dismiss removes the popup without opening the chat', dismissOk && (await pb.eval('location.pathname')) === '/hr');
   await pb.eval('window.__noReload = 1; true');
 

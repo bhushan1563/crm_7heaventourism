@@ -2,6 +2,7 @@ import cron from 'node-cron';
 import PayslipModel from '../models/Payslip.js';
 import HrSettingsModel, { HR_SETTINGS_KEY } from '../models/HrSettings.js';
 import { sendMail, resolveRecipient } from '../config/mailer.js';
+import UserModel from '../models/User.js';
 import { createOrUpdatePayslip } from '../controllers/payrollController.js';
 
 const MONTH_NAME = ['', 'January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -19,6 +20,7 @@ export const generateDuePayslips = async (now = new Date()) => {
   const settings = await HrSettingsModel.findOne({ key: HR_SETTINGS_KEY });
   const drawDay = settings?.payslipDrawDay || 5;
   if (now.getDate() !== drawDay) return { checked: 0, generated: 0 };
+  if (settings?.payslip?.autoGenerate === false) return { checked: 0, generated: 0 }; // switched off in HR Settings
 
   const month = now.getMonth() + 1;
   const year = now.getFullYear();
@@ -46,6 +48,27 @@ export const generateDuePayslips = async (now = new Date()) => {
     });
     generated += 1;
   }
+
+  // People with no payslip at all yet get one from the default salary structure, when an Admin has set that up and
+  // switched it on in HR Settings. (Without it, a new employee's first payslip is typed in on the Payroll screen.)
+  const defaults = settings?.payslip?.defaultStructure;
+  if (defaults?.enabled) {
+    const have = new Set(userIds.map(String));
+    const people = await UserModel.find({ hrStatus: 'verified', active: true, deleted: false }).select('_id');
+    for (const person of people) {
+      if (have.has(String(person._id))) continue;
+      await createOrUpdatePayslip({
+        userId: person._id,
+        month,
+        year,
+        earnings: defaults.earnings?.toObject?.() || defaults.earnings,
+        contributions: defaults.contributions?.toObject?.() || defaults.contributions,
+        deductions: defaults.deductions?.toObject?.() || defaults.deductions,
+        actor: { id: '', name: 'Automatic (default salary structure)' }
+      });
+      generated += 1;
+    }
+  }
   return { checked: userIds.length, generated };
 };
 
@@ -59,6 +82,8 @@ export const emailDuePayslips = async (now = new Date()) => {
   const settings = await HrSettingsModel.findOne({ key: HR_SETTINGS_KEY });
   const drawDay = settings?.payslipDrawDay || 5;
   if (now.getDate() !== drawDay) return { checked: 0, sent: 0 };
+  if (settings?.payslip?.autoEmail === false) return { checked: 0, sent: 0 }; // switched off in HR Settings
+  const company = settings?.payslip?.company?.name || '7Heaven Tourism';
 
   const month = now.getMonth() + 1;
   const year = now.getFullYear();
@@ -70,7 +95,7 @@ export const emailDuePayslips = async (now = new Date()) => {
     const label = `${MONTH_NAME[month]} ${year}`;
     const result = await sendMail({
       to,
-      subject: `Your payslip for ${label} - 7Heaven Tourism`,
+      subject: `Your payslip for ${label} - ${company}`,
       html: `<p>Dear ${payslip.user?.firstName || ''},</p><p>Your payslip for <strong>${label}</strong> is ready. Net payable: <strong>Rs ${payslip.netPayable.toLocaleString('en-IN')}</strong> (${payslip.netPayableWords}).</p><p>Sign in to HR Management to view the full breakdown.</p>`
     });
     if (result.success) {

@@ -7,6 +7,7 @@ import hrService from '../../services/hrService';
 import { getErrorMessage } from '../../services/api';
 import PageLoader from '../../components/PageLoader';
 import DepartmentsPanel from '../../components/hr/DepartmentsPanel';
+import PayslipSettingsPanel from '../../components/hr/payslip/PayslipSettingsPanel';
 import '../itineraries.css';
 import '../../components/hr/hrShell.css';
 
@@ -206,6 +207,7 @@ export const HrSettingsPage = () => {
         </form>
       )}
 
+      <PayslipSettingsPanel />
       <DepartmentsPanel />
     </div>
   );

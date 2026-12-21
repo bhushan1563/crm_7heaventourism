@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { AlertCircle, Banknote, Download, Mail, Receipt, RefreshCw, Wallet } from 'lucide-react';
+import { AlertCircle, Banknote, Receipt, RefreshCw, Wallet } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import hrService from '../../services/hrService';
 import { getErrorMessage } from '../../services/api';
 import PageLoader from '../../components/PageLoader';
 import { downloadPayslip } from '../../utils/payslipPdf';
+import PayslipViewer from '../../components/hr/payslip/PayslipViewer';
 import '../itineraries.css';
 import '../../components/hr/hrShell.css';
 
@@ -19,14 +20,14 @@ const DEDUCTION_FIELDS = [['professionalTax', 'Professional tax'], ['incomeTax',
 
 const blankAmounts = (fields) => Object.fromEntries(fields.map(([key]) => [key, '']));
 
-const PayslipCard = ({ slip, canEmail, onEmail }) => {
+const PayslipCard = ({ slip, company, footerNote, canEmail, onEmail }) => {
   const { showToast } = useToast();
   const [downloading, setDownloading] = useState(false);
 
   const download = async () => {
     setDownloading(true);
     try {
-      await downloadPayslip(slip);
+      await downloadPayslip(slip, company, footerNote);
     } catch {
       showToast('Could not generate the payslip PDF. Please try again.', 'error');
     } finally {
@@ -43,42 +44,23 @@ const PayslipCard = ({ slip, canEmail, onEmail }) => {
           <span className="hr-payslip-net-value">{money(slip.netPayable)}</span>
         </div>
       </div>
-
-      <div className="hr-payslip-columns">
-        <div className="hr-payslip-col">
-          <h4>Earnings</h4>
-          {EARNING_FIELDS.map(([key, label]) => (
-            <div className="hr-payslip-row" key={key}><span>{label}</span><span>{money(slip.earnings?.[key])}</span></div>
-          ))}
-          <div className="hr-payslip-row is-total"><span>Gross earnings</span><span>{money(slip.grossEarnings)}</span></div>
-        </div>
-        <div className="hr-payslip-col">
-          <h4>Deductions</h4>
-          {DEDUCTION_FIELDS.map(([key, label]) => (
-            <div className="hr-payslip-row" key={key}><span>{label}</span><span>{money(slip.deductions?.[key])}</span></div>
-          ))}
-          <div className="hr-payslip-row"><span>PF (employee)</span><span>{money(slip.contributions?.pfEmployee)}</span></div>
-          <div className="hr-payslip-row is-total"><span>Total deductions</span><span>{money(slip.totalDeductions)}</span></div>
-        </div>
-      </div>
-
-      <p className="hr-payslip-words">{slip.netPayableWords}</p>
-      <div className="page-actions">
-        <button type="button" className="btn btn-outline btn-sm" disabled={downloading} onClick={download}>
-          <Download size={14} /> {downloading ? 'Preparing…' : 'Download PDF'}
-        </button>
-        {canEmail && (
-          <button type="button" className="btn btn-outline btn-sm" onClick={() => onEmail(slip)}>
-            <Mail size={14} /> {slip.emailedAt ? 'Re-send email' : 'Email payslip'}
-          </button>
-        )}
-      </div>
+      {/* The payslip exactly as the PDF: one A4 page in the CRM document theme, scaled to fit the screen. */}
+      <PayslipViewer
+        slip={slip}
+        company={company}
+        footerNote={footerNote}
+        onDownload={download}
+        downloading={downloading}
+        onEmail={canEmail ? () => onEmail(slip) : undefined}
+        emailLabel={slip.emailedAt ? 'Re-send email' : 'Email payslip'}
+      />
     </div>
   );
 };
 
 const MyPayslips = () => {
   const [slips, setSlips] = useState([]);
+  const [letterhead, setLetterhead] = useState({});
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
 
@@ -87,7 +69,7 @@ const MyPayslips = () => {
     setLoadError('');
     try {
       const res = await hrService.listPayslips();
-      if (res.success) setSlips(res.data);
+      if (res.success) { setSlips(res.data); setLetterhead({ company: res.company, footerNote: res.footerNote }); }
       else setLoadError(res.message || 'Your payslips could not be loaded.');
     } catch (err) {
       setLoadError(getErrorMessage(err, 'Your payslips could not be loaded.'));
@@ -111,7 +93,7 @@ const MyPayslips = () => {
 
   return (
     <div className="hr-payslip-grid">
-      {slips.map((slip) => <PayslipCard key={slip._id} slip={slip} canEmail={false} />)}
+      {slips.map((slip) => <PayslipCard key={slip._id} slip={slip} {...letterhead} canEmail={false} />)}
     </div>
   );
 };
@@ -126,6 +108,7 @@ const AdminPayroll = () => {
   const [contributions, setContributions] = useState(blankAmounts(CONTRIBUTION_FIELDS));
   const [deductions, setDeductions] = useState(blankAmounts(DEDUCTION_FIELDS));
   const [slips, setSlips] = useState([]);
+  const [letterhead, setLetterhead] = useState({});
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
@@ -143,7 +126,7 @@ const AdminPayroll = () => {
   const loadSlips = useCallback(async (forUserId) => {
     if (!forUserId) { setSlips([]); return; }
     const res = await hrService.listPayslips(forUserId);
-    if (res.success) setSlips(res.data);
+    if (res.success) { setSlips(res.data); setLetterhead({ company: res.company, footerNote: res.footerNote }); }
   }, []);
   useEffect(() => { loadSlips(userId); }, [userId, loadSlips]);
 
@@ -218,19 +201,19 @@ const AdminPayroll = () => {
           {EARNING_FIELDS.map(([key, label]) => (
             <div className="form-group" key={key}>
               <label className="form-label" htmlFor={`earn-${key}`}>{label}</label>
-              <input id={`earn-${key}`} type="number" className="form-input" value={earnings[key]} onChange={(e) => setEarnings((m) => ({ ...m, [key]: e.target.value }))} />
+              <input id={`earn-${key}`} type="number" inputMode="decimal" min="0" max="10000000" step="0.01" className="form-input" value={earnings[key]} onChange={(e) => setEarnings((m) => ({ ...m, [key]: e.target.value }))} />
             </div>
           ))}
           {CONTRIBUTION_FIELDS.map(([key, label]) => (
             <div className="form-group" key={key}>
               <label className="form-label" htmlFor={`contrib-${key}`}>{label}</label>
-              <input id={`contrib-${key}`} type="number" className="form-input" value={contributions[key]} onChange={(e) => setContributions((m) => ({ ...m, [key]: e.target.value }))} />
+              <input id={`contrib-${key}`} type="number" inputMode="decimal" min="0" max="10000000" step="0.01" className="form-input" value={contributions[key]} onChange={(e) => setContributions((m) => ({ ...m, [key]: e.target.value }))} />
             </div>
           ))}
           {DEDUCTION_FIELDS.map(([key, label]) => (
             <div className="form-group" key={key}>
               <label className="form-label" htmlFor={`ded-${key}`}>{label}</label>
-              <input id={`ded-${key}`} type="number" className="form-input" value={deductions[key]} onChange={(e) => setDeductions((m) => ({ ...m, [key]: e.target.value }))} />
+              <input id={`ded-${key}`} type="number" inputMode="decimal" min="0" max="10000000" step="0.01" className="form-input" value={deductions[key]} onChange={(e) => setDeductions((m) => ({ ...m, [key]: e.target.value }))} />
             </div>
           ))}
 
@@ -257,7 +240,7 @@ const AdminPayroll = () => {
           </div>
         ) : (
           <div className="hr-payslip-grid">
-            {slips.map((slip) => <PayslipCard key={slip._id} slip={slip} canEmail onEmail={email} />)}
+            {slips.map((slip) => <PayslipCard key={slip._id} slip={slip} {...letterhead} canEmail onEmail={email} />)}
           </div>
         )}
       </section>

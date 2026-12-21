@@ -1,5 +1,6 @@
 import HrSettingsModel, { HR_SETTINGS_KEY } from '../models/HrSettings.js';
 import { friendlyMessage } from '../utils/errors.js';
+import { cleanPayslipSettings } from '../utils/payslipSettings.js';
 import { sendMail, resolveRecipient } from '../config/mailer.js';
 
 const MAX_TEST_LOG = 10;
@@ -40,7 +41,7 @@ export const getHrSettings = async (req, res) => {
 
 export const updateHrSettings = async (req, res) => {
   try {
-    const { weeklyOffDays, shiftStart, shiftEnd, lateGraceMinutes, payslipDrawDay, smtp, locationTrackingEnabled } = req.body;
+    const { weeklyOffDays, shiftStart, shiftEnd, lateGraceMinutes, payslipDrawDay, smtp, locationTrackingEnabled, payslip } = req.body;
     const update = { updatedBy: String(req.user._id), updatedByName: fullName(req.user) };
     if (weeklyOffDays !== undefined) update.weeklyOffDays = weeklyOffDays;
     if (shiftStart !== undefined) update.shiftStart = shiftStart;
@@ -49,6 +50,16 @@ export const updateHrSettings = async (req, res) => {
     if (payslipDrawDay !== undefined) update.payslipDrawDay = payslipDrawDay;
     if (smtp !== undefined) update.smtp = smtp;
     if (locationTrackingEnabled !== undefined) update.locationTrackingEnabled = Boolean(locationTrackingEnabled);
+    if (payslip !== undefined) {
+      const cleaned = cleanPayslipSettings(payslip);
+      if (cleaned.error) return fail(res, cleaned.error);
+      // Only the parts that were sent are replaced (dotted paths), so saving the letterhead never wipes the salary structure.
+      for (const [part, value] of Object.entries(cleaned.value)) {
+        if (part === 'company') for (const [k, v] of Object.entries(value)) update[`payslip.company.${k}`] = v;
+        else if (part === 'defaultStructure') update['payslip.defaultStructure'] = value;
+        else update[`payslip.${part}`] = value;
+      }
+    }
 
     const settings = await HrSettingsModel.findOneAndUpdate(
       { key: HR_SETTINGS_KEY },

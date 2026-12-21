@@ -7,7 +7,9 @@ const chatMessageSchema = new mongoose.Schema(
     thread: { type: mongoose.Schema.Types.ObjectId, ref: 'ChatThread', required: true, index: true },
     sender: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
     senderName: { type: String, default: '' },
-    ciphertext: { type: String, required: true },
+    // A photo sent without a caption has no text, and an empty text encrypts to an empty ciphertext (still a valid, decryptable
+    // value) - so it is only required when the message has no photo.
+    ciphertext: { type: String, default: '', required: [function () { return !(this.attachments && this.attachments.length); }, 'Ciphertext is required'] },
     iv: { type: String, required: true },
     authTag: { type: String, required: true },
     // Embedded, not a ref: same lightweight photo-reference shape every other module stores (see toPhotoRef in

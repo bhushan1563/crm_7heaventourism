@@ -61,6 +61,7 @@ const NO_RIGHTS_TAG = {
   'notifications PATCH /read-all': 'a person marks all of their own notifications read',
   'notifications DELETE /:id': 'a person removes one of their own notifications',
   'notifications DELETE /': 'a person clears all of their own notifications',
+  'notifications POST /seen': 'a person marks the notifications of a page they opened as done (their own only)',
   'notifications GET /prefs': 'a person reads their own notification settings',
   'notifications PATCH /prefs': 'a person changes their own notification settings',
   'notifications POST /push-test': 'a person sends a test notification to their own devices',

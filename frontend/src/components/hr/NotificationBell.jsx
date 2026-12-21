@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { Bell, BellRing, Check, Settings as SettingsIcon, ArrowLeft } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import notificationService from '../../services/notificationService';
@@ -27,6 +27,9 @@ const timeAgo = (iso) => {
 export const NotificationBell = () => {
   const { token } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const pathRef = useRef(location.pathname);
+  pathRef.current = location.pathname;
   const [open, setOpen] = useState(false);
   const [view, setView] = useState('list'); // 'list' | 'settings'
   const [popups, setPopups] = useState([]);
@@ -38,8 +41,12 @@ export const NotificationBell = () => {
     try {
       const res = await notificationService.list();
       if (res.success) {
-        setItems(res.data.notifications);
-        setUnreadCount(res.data.unreadCount);
+        // Notifications for the page the person is already on are done with (they can see it): drop them right away.
+        const here = pathRef.current;
+        const onThisPage = res.data.notifications.filter((n) => n.link === here);
+        if (onThisPage.length) notificationService.seen(here).catch(() => {});
+        setItems(onThisPage.length ? res.data.notifications.filter((n) => n.link !== here) : res.data.notifications);
+        setUnreadCount(Math.max(0, res.data.unreadCount - onThisPage.filter((n) => !n.read).length));
       }
     } catch {
       // the bell staying stale for a moment is not worth bothering the person with an error
@@ -73,6 +80,7 @@ export const NotificationBell = () => {
     };
     // The person read the conversation (here or on another device): its notifications leave the bell.
     const onRemoved = ({ link }) => {
+      setPopups((list) => list.filter((p) => p.link !== link));
       setItems((list) => {
         const kept = list.filter((n) => n.link !== link);
         setUnreadCount(kept.filter((n) => !n.read).length);
@@ -108,6 +116,22 @@ export const NotificationBell = () => {
   }, [open]);
 
   const dismissPopup = useCallback((id) => setPopups((list) => list.filter((p) => p._id !== id)), []);
+
+  // Opening the page a notification points to (from the sidebar, a popup, a phone tap, anywhere) finishes every
+  // notification for that page: they leave the bell and the popups, here and on the person's other devices.
+  // Runs when the person ARRIVES at a page, not when something new arrives while they are on it (a page that does not
+  // refresh itself would otherwise swallow the news unseen).
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
+  useEffect(() => {
+    const here = location.pathname;
+    const matching = itemsRef.current.filter((n) => n.link === here);
+    setPopups((list) => (list.some((p) => p.link === here) ? list.filter((p) => p.link !== here) : list));
+    if (!matching.length) return;
+    setItems((list) => list.filter((n) => n.link !== here));
+    setUnreadCount((count) => Math.max(0, count - matching.filter((n) => !n.read).length));
+    notificationService.seen(here).catch(() => {});
+  }, [location.pathname]);
 
   // The service worker talks to the open app: a notification was tapped (go there), or a push arrived while the app
   // is in front (refresh the list in case the live connection was down).

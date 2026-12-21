@@ -1,12 +1,27 @@
 import react from '@vitejs/plugin-react'
 import { defineConfig, loadEnv } from 'vite'
+import fs from 'node:fs'
+import path from 'node:path'
 
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
+  // Every build gets an id, baked into the app and written to dist/version.json, so a phone still running an old copy
+  // can notice (see components/UpdateBanner.jsx).
+  const buildId = String(Date.now())
+  let outDir = 'dist'
   return {
-    plugins: [react()],
+    plugins: [
+      react(),
+      {
+        name: 'write-version-file',
+        apply: 'build',
+        configResolved: (config) => { outDir = path.resolve(config.root, config.build.outDir) },
+        closeBundle: () => { fs.writeFileSync(path.join(outDir, 'version.json'), JSON.stringify({ id: buildId })) }
+      }
+    ],
     define: {
+      __BUILD_ID__: JSON.stringify(buildId),
       // Empty = same origin (see services/api.js).
       'process.env.REACT_APP_APIURL': JSON.stringify(env.REACT_APP_APIURL ?? ''),
       // Empty = the "enable browser notifications" button stays hidden (see services/webPush.js); the in-app

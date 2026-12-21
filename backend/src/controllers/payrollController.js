@@ -5,6 +5,8 @@ import { amountInWords } from '../utils/numberWords.js';
 import { friendlyMessage } from '../utils/errors.js';
 import { isAdminRole } from '../utils/security.js';
 import { notifyUser } from '../utils/notify.js';
+import { cleanStructure, DEFAULT_COMPANY, DEFAULT_FOOTER } from '../utils/payslipSettings.js';
+import { getOrCreateHrSettings } from './hrSettingsController.js';
 
 const MONTH_NAME = ['', 'January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
@@ -64,9 +66,12 @@ export const generatePayslip = async (req, res) => {
 
     const employee = await UserModel.findById(userId);
     if (!employee || employee.deleted) return fail(res, 'Employee not found.');
+    // Every line is checked: a number pasted into the wrong box must never become someone's payslip.
+    const checked = cleanStructure({ earnings, contributions, deductions });
+    if (checked.error) return fail(res, checked.error);
 
     const payslip = await createOrUpdatePayslip({
-      userId, month: m, year: y, earnings, contributions, deductions,
+      userId, month: m, year: y, ...checked.value,
       actor: { id: String(req.user._id), name: `${req.user.firstName} ${req.user.lastName}`.trim() }
     });
     res.json({ success: true, message: 'Payslip generated.', data: payslip });
@@ -85,7 +90,11 @@ export const listPayslips = async (req, res) => {
     const payslips = await PayslipModel.find(query)
       .sort({ year: -1, month: -1 })
       .populate({ path: 'user', select: 'firstName lastName email employeeId role department', populate: { path: 'department', select: 'name' } });
-    res.json({ success: true, data: payslips });
+    // The letterhead and footer line the payslip prints (set by an Admin in HR Settings) travel with the list, so an
+    // employee - who cannot read HR Settings - still sees their own payslip exactly as the company wants it.
+    const settings = await getOrCreateHrSettings();
+    const company = { ...DEFAULT_COMPANY, ...(settings.payslip?.company?.toObject?.() || settings.payslip?.company || {}) };
+    res.json({ success: true, data: payslips, company, footerNote: settings.payslip?.footerNote || DEFAULT_FOOTER });
   } catch (error) {
     fail(res, friendlyMessage(error, 'Failed to load payslips'));
   }

@@ -1,4 +1,4 @@
-import { startDbApp } from './helpers-db.js';
+import { startDbApp, fakeImage, photoForm, mediaPath } from './helpers-db.js';
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -73,6 +73,29 @@ test('a new message puts a bell notification linking to the conversation, and re
 
   await api(`/threads/${thread._id}/read`, { method: 'PATCH', token: raj.token });
   assert.equal((await chatNotes()).length, 0, 'reading the conversation removed its notifications from the bell');
+});
+
+test('a photo can be sent with or without a caption, and is delivered and read back intact', async () => {
+  const thread = (await api('/threads', { token: raj.token })).body.data[0];
+  const up = async () => (await app.call(mediaPath('hr_chat'), { method: 'POST', token: asha.token, form: photoForm({ image: fakeImage.jpeg(800, 600, 1000) }) })).body.data;
+
+  const withoutCaption = (await api(`/threads/${thread._id}/messages`, { method: 'POST', token: asha.token, json: { attachments: [await up()] } })).body;
+  assert.equal(withoutCaption.success, true, withoutCaption.message);
+  assert.equal(withoutCaption.data.attachments.length, 1);
+  assert.equal(withoutCaption.data.text, '');
+
+  const withCaption = (await api(`/threads/${thread._id}/messages`, { method: 'POST', token: asha.token, json: { text: 'The venue', attachments: [await up()] } })).body;
+  assert.equal(withCaption.success, true, withCaption.message);
+  assert.equal(withCaption.data.text, 'The venue');
+
+  const read = (await api(`/threads/${thread._id}/messages`, { token: raj.token })).body.data;
+  const photoOnly = read.find((m) => String(m._id) === String(withoutCaption.data._id));
+  assert.equal(photoOnly.text, '', 'a photo-only message reads back with no text');
+  assert.equal(photoOnly.attachments.length, 1);
+
+  const missing = (await api(`/threads/${thread._id}/messages`, { method: 'POST', token: asha.token, json: { attachments: [{ token: 'does-not-exist-does-not-exist' }] } })).body;
+  assert.equal(missing.success, false);
+  assert.match(missing.message, /photo could not be found/, 'an unknown photo says so, instead of asking for text');
 });
 
 test('a stranger cannot read or post into a conversation they are not part of', async () => {

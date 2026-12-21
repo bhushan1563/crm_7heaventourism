@@ -7,6 +7,7 @@ export const notificationService = {
   getPrefs: async () => (await api.get('/hr/notifications/prefs')).data,
   updatePrefs: async (prefs) => (await api.patch('/hr/notifications/prefs', prefs)).data,
   testPush: async () => (await api.post('/hr/notifications/push-test')).data,
+  seen: async (link) => (await api.post('/hr/notifications/seen', { link })).data,
   remove: async (id) => (await api.delete(`/hr/notifications/${id}`)).data,
   clearAll: async () => (await api.delete('/hr/notifications')).data,
   markAllRead: async () => (await api.patch('/hr/notifications/read-all')).data,

@@ -3,6 +3,8 @@ import { Outlet, useLocation } from 'react-router-dom';
 import HrSidebar from './HrSidebar';
 import HrNavbar from './HrNavbar';
 import HrChatWidget from './HrChatWidget';
+import PresenceNotifier from './PresenceNotifier';
+import NotificationPrompt from './NotificationPrompt';
 import ErrorBoundary from '../ErrorBoundary';
 import PageLoader from '../PageLoader';
 import { useMediaQuery, MOBILE_NAV_QUERY } from '../../hooks/useMediaQuery';
@@ -51,6 +53,7 @@ export const HrLayout = () => {
       <div className="app-main">
         <HrNavbar onToggleSidebar={toggleSidebar} isMenuOpen={isMobile ? mobileOpen : !isCollapsed} />
         <main className="app-content hr-app-content" id="main-content">
+          <NotificationPrompt />
           <ErrorBoundary resetKey={location.pathname}>
             <Suspense fallback={<PageLoader />}>
               <Outlet />
@@ -58,6 +61,7 @@ export const HrLayout = () => {
           </ErrorBoundary>
         </main>
       </div>
+      <PresenceNotifier />
       {!location.pathname.startsWith('/hr/chat') && <HrChatWidget />}
     </div>
   );

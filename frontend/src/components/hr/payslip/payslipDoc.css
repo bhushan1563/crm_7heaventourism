@@ -1,0 +1,66 @@
+/* The payslip page: the CRM document theme (cream paper, navy + gold frame, Lora + Montserrat) on one A4 sheet. */
+.ps-page {
+  position: relative; box-sizing: border-box; width: 794px; height: 1123px; overflow: hidden;
+  background: #fffcf4; color: #12263b; font-family: 'Montserrat', 'Plus Jakarta Sans', -apple-system, Roboto, Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+.ps-frame { position: absolute; inset: 0; pointer-events: none; }
+.ps-frame > i { position: absolute; display: block; border: 1px solid; }
+.ps-fr1 { inset: 24px; border-color: #e4d7ae; }
+.ps-fr2 { inset: 30px; border-color: #0a2742; }
+.ps-fr3 { inset: 40px; border-color: #c09a3e; }
+
+.ps-inner { position: absolute; inset: 40px; padding: 26px 40px 20px; display: flex; flex-direction: column; }
+
+.ps-head { display: flex; align-items: center; gap: 18px; }
+.ps-logo { width: 74px; height: 74px; object-fit: contain; flex: 0 0 auto; }
+.ps-co { min-width: 0; }
+.ps-co-name { font-family: 'Lora', Georgia, 'Times New Roman', serif; font-weight: 700; font-size: 25px; letter-spacing: 0.04em; color: #0a2742; line-height: 1.15; }
+.ps-co-tag { margin-top: 3px; font-size: 10.5px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: #c09a3e; }
+.ps-co-addr { margin-top: 6px; font-size: 10.5px; line-height: 1.5; color: #3b525b; max-width: 470px; }
+.ps-rule { margin: 16px 0 0; height: 2px; background: linear-gradient(90deg, #c09a3e, #e6cb7e 50%, #c09a3e); }
+
+.ps-title { margin: 20px 0 16px; text-align: center; }
+.ps-title-main { display: block; font-family: 'Lora', Georgia, serif; font-weight: 600; font-size: 30px; letter-spacing: 0.32em; color: #0a2742; padding-left: 0.32em; }
+.ps-title-period { display: inline-block; margin-top: 8px; padding: 4px 18px; font-size: 12px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: #8a6a1f; background: #f9f3e3; border: 1px solid #e2d4a9; border-radius: 999px; }
+
+.ps-emp { display: grid; grid-template-columns: 1fr 1fr; gap: 0; border: 1px solid #e2d4a9; border-radius: 4px; background: #fffdf8; }
+.ps-emp > div { display: flex; flex-direction: column; gap: 3px; padding: 10px 18px; border-bottom: 1px solid #efe5c4; min-width: 0; }
+.ps-emp > div:nth-child(odd) { border-right: 1px solid #efe5c4; }
+.ps-emp > div:nth-last-child(-n + 2) { border-bottom: none; }
+.ps-emp span { font-size: 9px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: #8a6a1f; }
+.ps-emp b { font-size: 14px; font-weight: 600; color: #12263b; overflow-wrap: anywhere; }
+.ps-emp b.ps-email { font-size: 12.5px; }
+
+.ps-tables { margin-bottom: 14px; display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 18px; }
+.ps-table { border: 1px solid #e2d4a9; background: #fffdf8; border-radius: 4px; overflow: hidden; }
+.ps-table-head { display: flex; justify-content: space-between; padding: 10px 16px; background: #0a2742; color: #e6cb7e; font-size: 11px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; }
+.ps-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px dotted #d9c98f; font-size: 13px; }
+.ps-row-label { color: #3b525b; min-width: 0; }
+.ps-row-value { font-weight: 600; color: #12263b; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ps-row.is-total { background: #f9f3e3; border-bottom: none; border-top: 1px solid #c09a3e; }
+.ps-row.is-total .ps-row-label, .ps-row.is-total .ps-row-value { font-weight: 800; color: #0a2742; }
+
+.ps-employer { margin-bottom: 14px; margin-top: 12px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 22px; padding: 10px 16px; border: 1px dashed #d9c98f; border-radius: 4px; font-size: 11.5px; color: #3b525b; }
+.ps-employer-title { font-size: 9px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: #8a6a1f; }
+.ps-employer b { color: #12263b; font-variant-numeric: tabular-nums; }
+
+.ps-net { margin-top: auto; border: 1px solid #c09a3e; border-radius: 4px; background: #0a2742; color: #fff; padding: 18px 26px 14px; text-align: center; }
+.ps-net-main { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.ps-net-label { font-size: 11px; font-weight: 700; letter-spacing: 0.3em; color: #e6cb7e; padding-left: 0.3em; }
+.ps-net-amount { font-family: 'Lora', Georgia, serif; font-weight: 700; font-size: 40px; line-height: 1.1; color: #f3e3ae; font-variant-numeric: tabular-nums; }
+.ps-net-words { margin-top: 8px; font-family: 'Lora', Georgia, serif; font-style: italic; font-size: 14px; color: #dfe8ef; }
+.ps-net-calc { margin-top: 8px; padding-top: 8px; border-top: 1px solid #2a4c6e; font-size: 10.5px; letter-spacing: 0.04em; color: #9fb4c4; }
+
+.ps-foot { margin-top: 14px; flex: 0 0 auto; text-align: center; font-size: 10px; line-height: 1.6; color: #6b7b84; }
+.ps-foot-note { font-style: italic; }
+.ps-foot-contact { margin-top: 2px; letter-spacing: 0.04em; color: #3b525b; }
+.ps-foot-meta { margin-top: 2px; font-size: 9px; color: #8b9aa3; }
+
+/* ---- on screen: the page scaled to the width available (the PDF is the same page at full size) ---- */
+.ps-viewer { width: 100%; }
+.ps-viewer-stage { position: relative; width: 100%; overflow: hidden; border-radius: 6px; box-shadow: 0 6px 24px rgba(10, 39, 66, 0.18); background: #fffcf4; }
+.ps-viewer.is-full .ps-viewer-stage { overflow-x: auto; overflow-y: hidden; }
+.ps-viewer-page { transform-origin: top left; }
+.ps-viewer-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+.ps-viewer-bar .grow { flex: 1 1 auto; }

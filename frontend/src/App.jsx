@@ -10,6 +10,7 @@ import HrVerifiedGate from './components/hr/HrVerifiedGate';
 import ErrorBoundary from './components/ErrorBoundary';
 import PageLoader from './components/PageLoader';
 import InstallPrompt from './components/InstallPrompt';
+import UpdateBanner from './components/UpdateBanner';
 import { lazyWithReload } from './utils/lazyWithReload';
 
 // Each screen is its own chunk, so the login page and shell load fast and the rest is fetched on first visit.
@@ -59,6 +60,7 @@ export function App() {
         <AuthProvider>
           <ErrorBoundary>
             <InstallPrompt />
+            <UpdateBanner />
             <Suspense fallback={<PageLoader fullScreen />}>
               <Routes>
                 {/* Public Login Route */}

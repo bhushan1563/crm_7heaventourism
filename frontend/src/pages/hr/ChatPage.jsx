@@ -11,6 +11,7 @@ import mediaService from '../../services/mediaService';
 import { getErrorMessage } from '../../services/api';
 import { getSocket } from '../../services/socket';
 import { usePresence } from '../../hooks/usePresence';
+import { useLiveStatus } from '../../hooks/useLiveStatus';
 import { setActiveChat } from '../../utils/activeChat';
 import { API_ORIGIN } from '../../services/api';
 import PageLoader from '../../components/PageLoader';
@@ -230,6 +231,7 @@ export const ChatPage = () => {
   const { user, token } = useAuth();
   const { threadId: routeThreadId } = useParams(); // /hr/chat/:threadId - where a chat notification leads
   const online = usePresence();
+  const live = useLiveStatus(token);
   const [threads, setThreads] = useState([]);
   const [activeId, setActiveId] = useState(null);
   // Phones show the conversation list OR one conversation (like a messaging app); this says which. Wider screens show both.
@@ -296,6 +298,18 @@ export const ChatPage = () => {
     });
   }, []);
   useEffect(() => { loadMessages(activeId); }, [activeId, loadMessages]);
+
+  // Safety net, only while the live connection is down (a network that blocks it): re-check the open chat every few
+  // seconds so messages still arrive, a little late, instead of not at all. Stops the moment the connection is back.
+  useEffect(() => {
+    if (!live.down) return undefined;
+    const timer = setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
+      loadThreads();
+      loadMessages(activeId);
+    }, 8000);
+    return () => clearInterval(timer);
+  }, [live.down, activeId, loadThreads, loadMessages]);
   useEffect(() => { setMenuOpen(false); setManagingMembers(false); setRenaming(false); }, [activeId]);
 
   useEffect(() => { bottomRef.current?.scrollIntoView?.({ block: 'nearest' }); }, [messages]);
@@ -501,6 +515,13 @@ export const ChatPage = () => {
           <button type="button" className="btn btn-primary" onClick={() => setStarting(true)}><MessageSquarePlus size={15} /> New chat</button>
         </div>
       </div>
+
+      {live.down && !loadError && (
+        <div className="hr-live-banner" role="status">
+          <span>Live updates are not connected{live.error ? ` (${live.error})` : ''}. New messages may take a few seconds to appear.</span>
+          <button type="button" className="btn btn-outline btn-sm" onClick={live.retry}>Retry</button>
+        </div>
+      )}
 
       {loadError ? (
         <div className="hr-soon" role="alert"><AlertCircle size={28} /><p>{loadError}</p></div>

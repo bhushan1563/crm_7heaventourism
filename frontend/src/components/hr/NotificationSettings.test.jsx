@@ -69,7 +69,7 @@ describe('notification settings', () => {
   it('saves the hide-previews choice', async () => {
     h.state = { state: 'on', pushCapable: true };
     render(<NotificationSettings />);
-    await userEvent.click(await screen.findByRole('checkbox'));
+    await userEvent.click(await screen.findByRole('checkbox', { name: /hide who wrote/i }));
     await waitFor(() => expect(notificationService.updatePrefs).toHaveBeenCalledWith({ hidePreview: true }));
   });
 });

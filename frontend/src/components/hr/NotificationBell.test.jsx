@@ -17,7 +17,7 @@ vi.mock('react-router-dom', async (importOriginal) => {
 vi.mock('../../context/AuthContext', () => ({ useAuth: () => ({ token: h.token }) }));
 vi.mock('../../services/socket', () => ({ getSocket: vi.fn(async () => h.socket) }));
 vi.mock('../../services/notificationService', () => ({
-  default: { list: vi.fn(), markRead: vi.fn(), markAllRead: vi.fn(), remove: vi.fn(async () => ({ success: true })), clearAll: vi.fn(async () => ({ success: true })) }
+  default: { list: vi.fn(), markRead: vi.fn(), markAllRead: vi.fn(), seen: vi.fn(async () => ({ success: true })), remove: vi.fn(async () => ({ success: true })), clearAll: vi.fn(async () => ({ success: true })) }
 }));
 
 import notificationService from '../../services/notificationService';
@@ -25,7 +25,7 @@ import hrService from '../../services/hrService';
 import { setActiveChat } from '../../utils/activeChat';
 import NotificationBell from './NotificationBell';
 
-const show = () => render(<MemoryRouter><NotificationBell /></MemoryRouter>);
+const show = (path = '/hr') => render(<MemoryRouter initialEntries={[path]}><NotificationBell /></MemoryRouter>);
 
 const item = { _id: 'n1', type: 'announcement', title: 'Holiday notice', body: 'Office closed.', link: '/hr/announcements', read: false, createdAt: new Date().toISOString() };
 
@@ -33,6 +33,7 @@ beforeEach(() => {
   notificationService.list.mockReset();
   notificationService.markRead.mockReset();
   notificationService.remove.mockClear();
+  notificationService.seen.mockClear();
   notificationService.clearAll.mockClear();
   notificationService.markAllRead.mockReset();
   h.navigate.mockReset();
@@ -137,5 +138,38 @@ describe('live notifications', () => {
     await waitFor(() => expect(screen.getByLabelText(/1 unread/)).toBeInTheDocument());
     act(() => h.handlers['notification:removed']({ link: '/hr/chat/t1' }));
     await waitFor(() => expect(screen.queryByLabelText(/unread/)).not.toBeInTheDocument());
+  });
+});
+
+describe('opening the page a notification is about finishes it', () => {
+  const note = (over = {}) => ({ _id: 'x1', type: 'announcement', title: 'Holiday notice', body: 'Closed Friday', link: '/hr/announcements', read: false, createdAt: new Date().toISOString(), ...over });
+
+  it('removes it from the bell when the person is already on that page when the list loads', async () => {
+    notificationService.list.mockResolvedValue({ success: true, data: { notifications: [note(), note({ _id: 'x2', link: '/hr/leave', title: 'Leave' })], unreadCount: 2 } });
+    show('/hr/announcements');
+    await waitFor(() => expect(notificationService.seen).toHaveBeenCalledWith('/hr/announcements'));
+    await waitFor(() => expect(screen.getByLabelText(/1 unread/)).toBeInTheDocument()); // only the leave one is left
+    await userEvent.click(screen.getByLabelText(/1 unread/));
+    expect(screen.queryByText('Holiday notice')).not.toBeInTheDocument();
+    expect(screen.getByText('Leave')).toBeInTheDocument();
+  });
+
+  it('still shows a notification that ARRIVES while the person is on that page (the page may not refresh itself)', async () => {
+    notificationService.list.mockResolvedValue({ success: true, data: { notifications: [], unreadCount: 0 } });
+    show('/hr/announcements');
+    await waitFor(() => expect(h.handlers.notification).toBeTypeOf('function'));
+    act(() => h.handlers.notification(note()));
+    await waitFor(() => expect(screen.getByLabelText(/1 unread/)).toBeInTheDocument());
+    expect(await screen.findByRole('button', { name: 'View' })).toBeInTheDocument();
+    expect(notificationService.seen).not.toHaveBeenCalled();
+  });
+
+  it('still shows a notification for a different page', async () => {
+    notificationService.list.mockResolvedValue({ success: true, data: { notifications: [], unreadCount: 0 } });
+    show('/hr/leave');
+    await waitFor(() => expect(h.handlers.notification).toBeTypeOf('function'));
+    act(() => h.handlers.notification(note()));
+    await waitFor(() => expect(screen.getByLabelText(/1 unread/)).toBeInTheDocument());
+    expect(notificationService.seen).not.toHaveBeenCalled();
   });
 });

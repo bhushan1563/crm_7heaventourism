@@ -26,6 +26,27 @@ const hrSettingsSchema = new mongoose.Schema(
       fromAddress: { type: String, default: '' },
       fromName: { type: String, default: '7Heaven Tourism' }
     },
+    // Payslips: the letterhead printed on each one, whether they are made/emailed automatically, and the salary
+    // structure used for people who do not have a payslip yet. Edited on the HR Settings screen.
+    payslip: {
+      company: {
+        name: { type: String, default: '7HEAVEN TOURISM' },
+        tagline: { type: String, default: 'Travel with the Trust' },
+        address: { type: String, default: '405 (FOF) Kanha Capital, Above IDFC bank, Opp Express Tower Hotel, Alkapuri 390007, Vadodara' },
+        phone: { type: String, default: '+91 7862829178' },
+        email: { type: String, default: 'sales@7heaventourism.in' },
+        website: { type: String, default: 'www.7heaventourism.in' }
+      },
+      footerNote: { type: String, default: 'This is a system-generated payslip and does not require a signature.' },
+      autoGenerate: { type: Boolean, default: true }, // make this month's payslip for everyone who has one before (carried forward)
+      autoEmail: { type: Boolean, default: true }, // email payslips on the draw day
+      defaultStructure: {
+        enabled: { type: Boolean, default: false }, // also make payslips for people with none yet, from the figures below
+        earnings: { basicDA: { type: Number, default: 0 }, hra: { type: Number, default: 0 }, cca: { type: Number, default: 0 }, otherAllowances: { type: Number, default: 0 } },
+        contributions: { pfEmployee: { type: Number, default: 0 }, pfEmployer: { type: Number, default: 0 }, esi: { type: Number, default: 0 } },
+        deductions: { professionalTax: { type: Number, default: 0 }, incomeTax: { type: Number, default: 0 }, otherDeductions: { type: Number, default: 0 } }
+      }
+    },
     updatedBy: { type: String, default: '' },
     updatedByName: { type: String, default: '' },
     // Last few "send test email" attempts, newest first - so an Admin can tell whether the SMTP config above

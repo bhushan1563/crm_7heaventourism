@@ -6,6 +6,7 @@ import {
   markAllNotificationsRead,
   deleteNotification,
   clearMyNotifications,
+  markSeenByLink,
   getNotificationPrefs,
   updateNotificationPrefs,
   sendTestPush,
@@ -24,6 +25,7 @@ router.patch('/:id/read', markNotificationRead);
 router.patch('/read-all', markAllNotificationsRead);
 router.post('/push-subscribe', subscribeToPush);
 router.delete('/push-subscribe', unsubscribeFromPush);
+router.post('/seen', markSeenByLink);
 router.get('/prefs', getNotificationPrefs);
 router.patch('/prefs', updateNotificationPrefs);
 router.post('/push-test', sendTestPush);

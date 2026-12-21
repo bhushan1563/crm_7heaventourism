@@ -101,11 +101,14 @@ export const detachThisDevice = async () => {
 /** A system popup for an event that arrived over the live connection while the app is in the background (a
  * mobile browser tab that is switched away from, a minimised window). Uses the service worker, the only way
  * Android Chrome shows notifications. Does nothing while the app is in front - the in-app popup covers that. */
-export const showSystemNotification = async ({ title, body = '', link = '/hr', _id }) => {
+export const showSystemNotification = async ({ title, body = '', link = '/hr', _id, tag }) => {
   if (notificationPermission() !== 'granted' || document.visibilityState === 'visible') return false;
   try {
     const registration = (await navigator.serviceWorker.getRegistration()) || (await navigator.serviceWorker.register('/sw.js'));
-    await registration.showNotification(title, { body, icon: '/favicon.webp', data: { link, notificationId: _id || '' }, tag: link, renotify: true });
+    await registration.showNotification(title, {
+      body, icon: '/favicon.webp', badge: '/favicon.webp', data: { link, notificationId: _id || '' }, tag: tag || link, renotify: true,
+      timestamp: Date.now(), vibrate: [120, 60, 120], actions: [{ action: 'open', title: 'Open' }]
+    });
     return true;
   } catch {
     return false;

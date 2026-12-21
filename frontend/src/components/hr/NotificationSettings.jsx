@@ -3,6 +3,7 @@ import { BellRing, CheckCircle2, ShieldAlert } from 'lucide-react';
 import notificationService from '../../services/notificationService';
 import { getPushState, enableBrowserPush, disableBrowserPush } from '../../services/webPush';
 import { getSocketState } from '../../services/socket';
+import { presenceAlertsEnabled, setPresenceAlerts } from '../../utils/presenceAlerts';
 import './hrShell.css';
 
 const IOS_STEPS = [
@@ -21,6 +22,7 @@ export const NotificationSettings = () => {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
   const [live, setLive] = useState(getSocketState());
+  const [onlineAlerts, setOnlineAlerts] = useState(presenceAlertsEnabled());
   useEffect(() => {
     const timer = setInterval(() => setLive(getSocketState()), 1500);
     return () => clearInterval(timer);
@@ -108,8 +110,13 @@ export const NotificationSettings = () => {
       </div>
 
       <label className="hr-notif-check">
-        <input type="checkbox" checked={prefs.hidePreview} onChange={(e) => toggleHide(e.target.checked)} />
+        <input type="checkbox" aria-label="Hide who wrote and the message text" checked={prefs.hidePreview} onChange={(e) => toggleHide(e.target.checked)} />
         <span>Hide who wrote and the message text in system notifications (lock screen)</span>
+      </label>
+
+      <label className="hr-notif-check">
+        <input type="checkbox" checked={onlineAlerts} onChange={(e) => { setOnlineAlerts(e.target.checked); setPresenceAlerts(e.target.checked); }} aria-label="Tell me when a colleague comes online" />
+        <span>Tell me when a colleague I chat with comes online</span>
       </label>
 
       {note && <p role="status">{note}</p>}

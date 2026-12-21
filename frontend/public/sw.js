@@ -25,6 +25,9 @@ self.addEventListener('push', (event) => {
         badge: '/favicon.webp',
         tag: payload.tag || payload.notificationId || 'hr', // the same conversation replaces its earlier notification instead of stacking
         renotify: true,
+        timestamp: Date.now(),
+        vibrate: [120, 60, 120], // phones: a short double buzz
+        actions: [{ action: 'open', title: 'Open' }],
         data: { link: payload.link || '/hr', notificationId: payload.notificationId || '' }
       });
     })

@@ -8,7 +8,7 @@ const h = vi.hoisted(() => ({ user: { _id: 'u1', firstName: 'Asha', lastName: 'R
 vi.mock('../../context/AuthContext', () => ({ useAuth: () => ({ user: h.user, token: h.token }) }));
 vi.mock('../../context/ToastContext', () => ({ useToast: () => ({ showToast: h.showToast }) }));
 vi.mock('../../services/api', () => ({ getErrorMessage: (e, fallback) => e?.message || fallback, default: {} }));
-vi.mock('../../services/socket', () => ({ getSocket: vi.fn(async () => ({ on: (n, f) => { h.handlers[n] = f; }, off: () => {}, emit: h.emit })) }));
+vi.mock('../../services/socket', () => ({ getSocketState: () => ({ connected: true, transport: 'polling', error: '' }), getSocket: vi.fn(async () => ({ on: (n, f) => { h.handlers[n] = f; }, off: () => {}, emit: h.emit })) }));
 vi.mock('../../services/hrService', () => ({
   default: {
     listThreads: vi.fn(), listMessages: vi.fn(), sendMessage: vi.fn(), markThreadRead: vi.fn(), listChatPeople: vi.fn(), createThread: vi.fn(),

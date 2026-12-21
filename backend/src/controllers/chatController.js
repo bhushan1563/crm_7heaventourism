@@ -134,7 +134,10 @@ export const sendMessage = async (req, res) => {
 
     const text = String(req.body.text || '').trim();
     const attachments = await resolveAttachments(req.body.attachments?.map((a) => (typeof a === 'string' ? a : a?.token)));
-    if (!text && attachments.length === 0) return fail(res, 'Write something, or attach a photo, first.');
+    if (!text && attachments.length === 0) {
+      const asked = Array.isArray(req.body.attachments) && req.body.attachments.length > 0;
+      return fail(res, asked ? 'That photo could not be found. Please attach it again.' : 'Write something, or attach a photo, first.');
+    }
 
     const { ciphertext, iv, authTag } = encryptText(text);
     const message = await ChatMessageModel.create({
