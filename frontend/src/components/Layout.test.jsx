@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 vi.mock('./Sidebar', () => ({ default: () => <nav>sidebar</nav> }));
 vi.mock('./Navbar', () => ({ default: () => <header>navbar</header> }));
+vi.mock('./hr/HrChatWidget', () => ({ default: () => null }));
 import Layout from './Layout';
 
 // On a phone the page itself must never scroll: the app scrolls inside its own content area. Otherwise the whole page slid up under the

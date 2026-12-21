@@ -17,6 +17,20 @@ import FlightCheckPage from './FlightCheckPage';
 
 const show = () => render(<MemoryRouter><FlightCheckPage /></MemoryRouter>);
 
+/** Today + `n` days as YYYY-MM-DD, in local time - so these fixtures never drift into the past as the calendar moves on. */
+const addDays = (n) => {
+  const d = new Date();
+  d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+  d.setDate(d.getDate() + n);
+  return d.toISOString().slice(0, 10);
+};
+const DEP = addDays(5); // a safely-future departure date
+const RET = addDays(10); // a safely-future return date, after DEP
+const BEFORE_DEP = addDays(2); // future, but earlier than DEP
+const TOO_FAR = addDays(400); // beyond the 330-day search window
+const CAL_START = addDays(5);
+const CAL_END = addDays(45); // more than 31 days after CAL_START
+
 /** Types a city/airport search into a labelled Flight Check airport box and picks the option for `code`. */
 const pickAirport = async (label, query, code) => {
   const input = screen.getByLabelText(label);
@@ -84,12 +98,12 @@ describe('search', () => {
     show();
     await pickAirport('From', 'Delhi', 'DEL');
     await pickAirport('To', 'Mumbai', 'BOM');
-    fireEvent.change(screen.getByLabelText('Departure date'), { target: { value: '2026-12-20' } });
+    fireEvent.change(screen.getByLabelText('Departure date'), { target: { value: DEP } });
     await userEvent.click(screen.getByRole('button', { name: /search flights/i }));
 
     await waitFor(() => expect(screen.getByText(/1 flight found/)).toBeInTheDocument());
     expect(flightCheckService.search).toHaveBeenCalledWith(expect.objectContaining({
-      trip: 'one-way', legs: [{ date: '2026-12-20', from_airport: 'DEL', to_airport: 'BOM' }]
+      trip: 'one-way', legs: [{ date: DEP, from_airport: 'DEL', to_airport: 'BOM' }]
     }));
     expect(screen.getByText('INR 5,200')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: /details/i }));
@@ -101,7 +115,7 @@ describe('search', () => {
     show();
     await pickAirport('From', 'DEL', 'DEL');
     await pickAirport('To', 'BOM', 'BOM');
-    fireEvent.change(screen.getByLabelText('Departure date'), { target: { value: '2026-12-20' } });
+    fireEvent.change(screen.getByLabelText('Departure date'), { target: { value: DEP } });
     await userEvent.click(screen.getByRole('button', { name: /search flights/i }));
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Flight Check is not configured yet.'));
   });
@@ -112,13 +126,13 @@ describe('search', () => {
     await pickAirport('From', 'DEL', 'DEL');
     await pickAirport('To', 'BOM', 'BOM');
     await userEvent.selectOptions(screen.getByLabelText('Trip'), 'round-trip');
-    fireEvent.change(screen.getByLabelText('Departure date'), { target: { value: '2026-12-20' } });
-    fireEvent.change(screen.getByLabelText('Return date'), { target: { value: '2026-12-25' } });
+    fireEvent.change(screen.getByLabelText('Departure date'), { target: { value: DEP } });
+    fireEvent.change(screen.getByLabelText('Return date'), { target: { value: RET } });
     await userEvent.click(screen.getByRole('button', { name: /search flights/i }));
     await waitFor(() => expect(flightCheckService.search).toHaveBeenCalled());
     expect(flightCheckService.search.mock.calls[0][0].legs).toEqual([
-      { date: '2026-12-20', from_airport: 'DEL', to_airport: 'BOM' },
-      { date: '2026-12-25', from_airport: 'BOM', to_airport: 'DEL' }
+      { date: DEP, from_airport: 'DEL', to_airport: 'BOM' },
+      { date: RET, from_airport: 'BOM', to_airport: 'DEL' }
     ]);
   });
 });
@@ -129,8 +143,8 @@ describe('date validation', () => {
     await pickAirport('From', 'DEL', 'DEL');
     await pickAirport('To', 'BOM', 'BOM');
     await userEvent.selectOptions(screen.getByLabelText('Trip'), 'round-trip');
-    fireEvent.change(screen.getByLabelText('Departure date'), { target: { value: '2026-12-20' } });
-    fireEvent.change(screen.getByLabelText('Return date'), { target: { value: '2026-12-15' } });
+    fireEvent.change(screen.getByLabelText('Departure date'), { target: { value: DEP } });
+    fireEvent.change(screen.getByLabelText('Return date'), { target: { value: BEFORE_DEP } });
     await userEvent.click(screen.getByRole('button', { name: /search flights/i }));
     expect(screen.getByRole('alert')).toHaveTextContent(/return date must not be before the departure date/i);
     expect(flightCheckService.search).not.toHaveBeenCalled();
@@ -140,7 +154,7 @@ describe('date validation', () => {
     show();
     await pickAirport('From', 'DEL', 'DEL');
     await pickAirport('To', 'BOM', 'BOM');
-    fireEvent.change(screen.getByLabelText('Departure date'), { target: { value: '2029-01-01' } });
+    fireEvent.change(screen.getByLabelText('Departure date'), { target: { value: TOO_FAR } });
     await userEvent.click(screen.getByRole('button', { name: /search flights/i }));
     expect(screen.getByRole('alert')).toHaveTextContent(/more than 330 days ahead/i);
     expect(flightCheckService.search).not.toHaveBeenCalled();
@@ -151,8 +165,8 @@ describe('date validation', () => {
     await userEvent.click(screen.getByRole('tab', { name: 'Flexible dates' }));
     await pickAirport('From', 'DEL', 'DEL');
     await pickAirport('To', 'BOM', 'BOM');
-    fireEvent.change(screen.getByLabelText('From date'), { target: { value: '2026-12-20' } });
-    fireEvent.change(screen.getByLabelText('To date (max 31 days)'), { target: { value: '2027-02-01' } });
+    fireEvent.change(screen.getByLabelText('From date'), { target: { value: CAL_START } });
+    fireEvent.change(screen.getByLabelText('To date (max 31 days)'), { target: { value: CAL_END } });
     await userEvent.click(screen.getByRole('button', { name: /scan dates/i }));
     expect(screen.getByRole('alert')).toHaveTextContent(/covers at most 31 days/i);
     expect(flightCheckService.calendar).not.toHaveBeenCalled();
@@ -167,7 +181,7 @@ describe('compare places', () => {
     await pickAirport('From (one or more)', 'DEL', 'DEL');
     await pickAirport('From (one or more)', 'BOM', 'BOM');
     await pickAirport('To (one or more)', 'DXB', 'DXB');
-    fireEvent.change(screen.getByLabelText('Departure date'), { target: { value: '2026-12-20' } });
+    fireEvent.change(screen.getByLabelText('Departure date'), { target: { value: DEP } });
     await userEvent.click(screen.getByRole('button', { name: /^compare$/i }));
 
     await waitFor(() => expect(flightCheckService.compare).toHaveBeenCalledWith(expect.objectContaining({ origins: ['DEL', 'BOM'], destinations: ['DXB'] })));
@@ -176,7 +190,7 @@ describe('compare places', () => {
 
 describe('price alerts', () => {
   it('loads the signed-in user\'s alerts when the tab is opened', async () => {
-    flightCheckService.listAlerts.mockResolvedValue({ success: true, data: { alerts: [{ id: 'a1', from_airport: 'DEL', to_airport: 'BOM', depart_date: '2026-12-20', currency: 'INR', target_price: 4000, last_price: null }] } });
+    flightCheckService.listAlerts.mockResolvedValue({ success: true, data: { alerts: [{ id: 'a1', from_airport: 'DEL', to_airport: 'BOM', depart_date: DEP, currency: 'INR', target_price: 4000, last_price: null }] } });
     show();
     await userEvent.click(screen.getByRole('tab', { name: 'Price alerts' }));
     await waitFor(() => expect(screen.getByText(/DEL → BOM/)).toBeInTheDocument());
@@ -186,7 +200,7 @@ describe('price alerts', () => {
     flightCheckService.createAlert.mockResolvedValue({ success: true, data: { id: 'a1' } });
     flightCheckService.listAlerts
       .mockResolvedValueOnce({ success: true, data: { alerts: [] } })
-      .mockResolvedValueOnce({ success: true, data: { alerts: [{ id: 'a1', from_airport: 'DEL', to_airport: 'BOM', depart_date: '2026-12-20', currency: 'INR', target_price: 4000 }] } });
+      .mockResolvedValueOnce({ success: true, data: { alerts: [{ id: 'a1', from_airport: 'DEL', to_airport: 'BOM', depart_date: DEP, currency: 'INR', target_price: 4000 }] } });
     flightCheckService.removeAlert.mockResolvedValue({ success: true });
 
     show();
@@ -195,12 +209,12 @@ describe('price alerts', () => {
 
     await pickAirport('From', 'DEL', 'DEL');
     await pickAirport('To', 'BOM', 'BOM');
-    fireEvent.change(screen.getByLabelText('Departure date'), { target: { value: '2026-12-20' } });
+    fireEvent.change(screen.getByLabelText('Departure date'), { target: { value: DEP } });
     await userEvent.type(screen.getByLabelText('Alert me at or below'), '4000');
     await userEvent.click(screen.getByRole('button', { name: /create alert/i }));
 
     await waitFor(() => expect(screen.getByText(/DEL → BOM/)).toBeInTheDocument());
-    expect(flightCheckService.createAlert).toHaveBeenCalledWith(expect.objectContaining({ from_airport: 'DEL', to_airport: 'BOM', depart_date: '2026-12-20', target_price: 4000 }));
+    expect(flightCheckService.createAlert).toHaveBeenCalledWith(expect.objectContaining({ from_airport: 'DEL', to_airport: 'BOM', depart_date: DEP, target_price: 4000 }));
 
     await userEvent.click(screen.getByRole('button', { name: /remove/i }));
     await waitFor(() => expect(flightCheckService.removeAlert).toHaveBeenCalledWith('a1'));
