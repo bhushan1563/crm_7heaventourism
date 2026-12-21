@@ -234,6 +234,7 @@ export const ChatPage = () => {
   const [activeId, setActiveId] = useState(null);
   // Phones show the conversation list OR one conversation (like a messaging app); this says which. Wider screens show both.
   const [chatOpen, setChatOpen] = useState(Boolean(routeThreadId));
+  const [typingBy, setTypingBy] = useState({}); // threadId -> userId currently typing there
   const [messages, setMessages] = useState([]);
   const [text, setText] = useState('');
   const [loading, setLoading] = useState(true);
@@ -315,6 +316,22 @@ export const ChatPage = () => {
       }
       loadThreads();
     };
+    // Someone is typing (cleared when they stop, send, or - in case the "stopped" hint is lost - after a few seconds).
+    const typingTimers = {};
+    const onTyping = ({ thread, userId, typing }) => {
+      clearTimeout(typingTimers[thread]);
+      setTypingBy((m) => {
+        const next = { ...m };
+        if (typing) next[thread] = userId; else delete next[thread];
+        return next;
+      });
+      if (typing) typingTimers[thread] = setTimeout(() => setTypingBy((m) => { const n = { ...m }; delete n[thread]; return n; }), 5000);
+    };
+    // Someone read the conversation: the ticks on my messages in it turn blue without a refresh.
+    const onRead = ({ thread, userId }) => {
+      if (String(thread) !== String(activeId)) return;
+      setMessages((list) => list.map((m) => ((m.readBy || []).some((r) => String(r.user?._id || r.user) === String(userId)) ? m : { ...m, readBy: [...(m.readBy || []), { user: userId }] })));
+    };
     // After a dropped connection (phone locked, network change) anything sent meanwhile is fetched again.
     const resync = () => { loadThreads(); loadMessages(activeId); };
     const onVisible = () => { if (document.visibilityState === 'visible') resync(); };
@@ -325,6 +342,8 @@ export const ChatPage = () => {
       socket.on('chat:message', onMessage);
       socket.on('chat:message-deleted', onMessageDeleted);
       socket.on('connect', resync);
+      socket.on('chat:typing', onTyping);
+      socket.on('chat:read', onRead);
     });
     return () => {
       active = false;
@@ -332,14 +351,36 @@ export const ChatPage = () => {
       socket?.off('chat:message', onMessage);
       socket?.off('chat:message-deleted', onMessageDeleted);
       socket?.off('connect', resync);
+      socket?.off('chat:typing', onTyping);
+      socket?.off('chat:read', onRead);
+      Object.values(typingTimers).forEach(clearTimeout);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token, activeId]);
+
+  // "typing…" hint to the other members: sent while typing (at most every 2.5 s), and cleared after a pause or on send.
+  const typingRef = useRef({ last: 0, timer: null });
+  const emitTyping = useCallback((typing) => {
+    if (!activeId) return;
+    Promise.resolve(getSocket(token)).then((s) => s?.emit('chat:typing', { thread: String(activeId), typing }));
+  }, [activeId, token]);
+  const onType = (value) => {
+    setText(value);
+    const t = typingRef.current;
+    clearTimeout(t.timer);
+    if (!value.trim()) { emitTyping(false); t.last = 0; return; }
+    if (Date.now() - t.last > 2500) { emitTyping(true); t.last = Date.now(); }
+    t.timer = setTimeout(() => { emitTyping(false); t.last = 0; }, 2000);
+  };
+  useEffect(() => () => clearTimeout(typingRef.current.timer), []);
 
   const send = async (e) => {
     e.preventDefault();
     const body = text.trim();
     if (!body || !activeId) return;
+    clearTimeout(typingRef.current.timer);
+    emitTyping(false);
+    typingRef.current.last = 0;
     setText('');
     const res = await hrService.sendMessage(activeId, { text: body });
     if (res.success) {
@@ -543,8 +584,8 @@ export const ChatPage = () => {
                       </span>
                       <span className="hr-chat-conv-head-sub">
                         {activeThread.type === 'group'
-                          ? `${activeThread.participants.length} members`
-                          : (headOther && online.has(String(headOther._id))) ? 'Online' : 'Direct message'}
+                          ? (typingBy[String(activeId)] ? `${(activeThread.participants.find((p) => String(p._id) === String(typingBy[String(activeId)])) || {}).firstName || 'Someone'} is typing…` : `${activeThread.participants.length} members`)
+                          : typingBy[String(activeId)] ? 'typing…' : (headOther && online.has(String(headOther._id))) ? 'Online' : 'Direct message'}
                       </span>
                     </span>
                   )}
@@ -646,7 +687,7 @@ export const ChatPage = () => {
                       </button>
                       <input ref={fileInputRef} type="file" accept="image/*" hidden onChange={onPickFile} />
                     </div>
-                    <input className="form-input" placeholder="Write a message…" value={text} onChange={(e) => setText(e.target.value)} />
+                    <input className="form-input" placeholder="Write a message…" value={text} onChange={(e) => onType(e.target.value)} />
                     <button type="submit" className="hr-chat-send-btn" disabled={!text.trim()} aria-label="Send message"><Send size={16} /></button>
                   </form>
                 )}

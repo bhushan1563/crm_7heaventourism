@@ -6,10 +6,11 @@ import { sendPushToUser } from './webPush.js';
  * subscription - over Web Push. Used for every HR event that should alert someone: a new chat message, a leave
  * decision, a payslip becoming available, a new announcement. Never throws; a failed push/socket push just means
  * the person sees it next time they open the bell instead of immediately. */
-export const notifyUser = async (userId, { type, title, body = '', link = '' }) => {
-  const notification = await NotificationModel.create({ user: userId, type, title, body, link });
+export const notifyUser = async (userId, { type, title, body = '', link = '', meta = {} }) => {
+  const notification = await NotificationModel.create({ user: userId, type, title, body, link, meta });
   emitToUser(userId, 'notification', notification.toObject());
-  sendPushToUser(userId, { title, body, link }).catch(() => {});
+  // The id and a per-conversation tag let the device replace (not stack) repeats and drop duplicates.
+  sendPushToUser(userId, { title, body, link, type, tag: link || type, notificationId: String(notification._id), senderName: meta.senderName }).catch(() => {});
   return notification;
 };
 

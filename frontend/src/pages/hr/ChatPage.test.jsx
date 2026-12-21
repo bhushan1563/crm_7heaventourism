@@ -1,14 +1,14 @@
 import React from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
-const h = vi.hoisted(() => ({ user: { _id: 'u1', firstName: 'Asha', lastName: 'Rao', role: 'Sales' }, token: 'tok', showToast: vi.fn() }));
+const h = vi.hoisted(() => ({ user: { _id: 'u1', firstName: 'Asha', lastName: 'Rao', role: 'Sales' }, token: 'tok', showToast: vi.fn(), handlers: {}, emit: vi.fn() }));
 vi.mock('../../context/AuthContext', () => ({ useAuth: () => ({ user: h.user, token: h.token }) }));
 vi.mock('../../context/ToastContext', () => ({ useToast: () => ({ showToast: h.showToast }) }));
 vi.mock('../../services/api', () => ({ getErrorMessage: (e, fallback) => e?.message || fallback, default: {} }));
-vi.mock('../../services/socket', () => ({ getSocket: vi.fn(() => null) }));
+vi.mock('../../services/socket', () => ({ getSocket: vi.fn(async () => ({ on: (n, f) => { h.handlers[n] = f; }, off: () => {}, emit: h.emit })) }));
 vi.mock('../../services/hrService', () => ({
   default: {
     listThreads: vi.fn(), listMessages: vi.fn(), sendMessage: vi.fn(), markThreadRead: vi.fn(), listChatPeople: vi.fn(), createThread: vi.fn(),
@@ -32,6 +32,8 @@ const groupThread = {
 beforeEach(() => {
   for (const fn of Object.values(hrService)) fn.mockReset();
   h.showToast.mockReset();
+  h.handlers = {};
+  h.emit.mockReset();
   hrService.markThreadRead.mockResolvedValue({ success: true });
   vi.spyOn(window, 'confirm').mockReturnValue(true);
 });
@@ -150,5 +152,39 @@ describe('the chat page', () => {
     await userEvent.click(await screen.findByText('Vera Lobo'));
     await userEvent.click(screen.getByRole('button', { name: /add selected/i }));
     await waitFor(() => expect(hrService.updateThread).toHaveBeenCalledWith('g1', { addParticipantIds: ['u3'] }));
+  });
+});
+
+describe('live typing and read receipts', () => {
+  it('shows "typing…" when the other person types in the open conversation, and clears it when they stop', async () => {
+    hrService.listThreads.mockResolvedValue({ success: true, data: [thread] });
+    hrService.listMessages.mockResolvedValue({ success: true, data: [] });
+    show();
+    await screen.findAllByText('Raj Shah');
+    await waitFor(() => expect(h.handlers['chat:typing']).toBeTypeOf('function'));
+    act(() => h.handlers['chat:typing']({ thread: 't1', userId: 'u2', typing: true }));
+    expect(await screen.findByText('typing…')).toBeInTheDocument();
+    act(() => h.handlers['chat:typing']({ thread: 't1', userId: 'u2', typing: false }));
+    await waitFor(() => expect(screen.queryByText('typing…')).not.toBeInTheDocument());
+  });
+
+  it('tells the other members while I type, but nothing for an empty box', async () => {
+    hrService.listThreads.mockResolvedValue({ success: true, data: [thread] });
+    hrService.listMessages.mockResolvedValue({ success: true, data: [] });
+    show();
+    await screen.findAllByText('Raj Shah');
+    await userEvent.type(screen.getByPlaceholderText('Write a message…'), 'Hel');
+    await waitFor(() => expect(h.emit).toHaveBeenCalledWith('chat:typing', { thread: 't1', typing: true }));
+  });
+
+  it('turns my message ticks blue as soon as the other person reads the conversation', async () => {
+    const mine = { ...message, _id: 'm9', sender: { _id: 'u1' }, senderName: 'Asha Rao', text: 'Ping', readBy: [] };
+    hrService.listThreads.mockResolvedValue({ success: true, data: [thread] });
+    hrService.listMessages.mockResolvedValue({ success: true, data: [mine] });
+    show();
+    expect(await screen.findByText('✓')).toBeInTheDocument();
+    await waitFor(() => expect(h.handlers['chat:read']).toBeTypeOf('function'));
+    act(() => h.handlers['chat:read']({ thread: 't1', userId: 'u2' }));
+    expect(await screen.findByText('✓✓')).toBeInTheDocument();
   });
 });

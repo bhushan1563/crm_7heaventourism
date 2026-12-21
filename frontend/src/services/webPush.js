@@ -18,16 +18,45 @@ export const isPushSupported = () => Boolean(VAPID_PUBLIC_KEY) && isNotification
 
 export const notificationPermission = () => (isNotificationSupported() ? Notification.permission : 'denied');
 
-/** Asks for notification permission, registers the service worker and - when the server has push keys - a Web Push
- * subscription for this device. Resolves to true when notifications are allowed (never throws). */
-export const enableBrowserPush = async () => {
-  if (!isNotificationSupported()) return false;
+const isIos = () => typeof navigator !== 'undefined' && /iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+const isStandalone = () =>
+  typeof window !== 'undefined' && (window.matchMedia?.('(display-mode: standalone)')?.matches || window.navigator.standalone === true);
+
+/** iPhone/iPad only deliver web push to a site that was added to the Home Screen (iOS/iPadOS 16.4+); an ordinary
+ * Safari tab cannot, and has no notification support at all. */
+export const needsIosInstall = () => isIos() && !isStandalone();
+
+/** One word for the settings panel: unsupported | install (iOS Home Screen first) | blocked | off | inactive | on. */
+export const getPushState = async () => {
+  if (needsIosInstall()) return { state: 'install', permission: 'default', subscribed: false, pushCapable: false };
+  if (!isNotificationSupported()) return { state: 'unsupported', permission: 'denied', subscribed: false, pushCapable: false };
+  const permission = Notification.permission;
+  let subscribed = false;
   try {
+    const registration = await navigator.serviceWorker.getRegistration();
+    subscribed = Boolean(registration && (await registration.pushManager?.getSubscription()));
+  } catch { /* treat as not subscribed */ }
+  const pushCapable = isPushSupported();
+  if (permission === 'denied') return { state: 'blocked', permission, subscribed, pushCapable };
+  if (permission === 'default') return { state: 'off', permission, subscribed, pushCapable };
+  // Allowed: with push keys the device must also hold a live subscription, otherwise it is "inactive" (expired).
+  if (pushCapable && !subscribed) return { state: 'inactive', permission, subscribed, pushCapable };
+  return { state: 'on', permission, subscribed, pushCapable };
+};
+
+/** Asks for notification permission (only call this from a button press), registers the service worker and - when
+ * the server has push keys - a Web Push subscription for this device. Resolves to true when notifications are
+ * allowed (never throws). A refused permission is never asked for again here. */
+export const enableBrowserPush = async () => {
+  if (!isNotificationSupported() || needsIosInstall()) return false;
+  try {
+    if (Notification.permission === 'denied') return false;
     const permission = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
     if (permission !== 'granted') return false;
 
     const registration = await navigator.serviceWorker.register('/sw.js');
     if (isPushSupported()) {
+      await navigator.serviceWorker.ready;
       const subscription =
         (await registration.pushManager.getSubscription()) ||
         (await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY) }));
@@ -45,14 +74,38 @@ export const refreshBrowserPush = async () => {
   return enableBrowserPush();
 };
 
+/** Stops this device receiving pushes: drops the subscription here and on the server. The browser permission itself
+ * can only be changed by the person in their browser settings. Never throws. */
+export const disableBrowserPush = async () => {
+  try {
+    const registration = await navigator.serviceWorker.getRegistration();
+    const subscription = await registration?.pushManager?.getSubscription();
+    if (subscription) {
+      const { endpoint } = subscription;
+      await subscription.unsubscribe();
+      await notificationService.unsubscribePush(endpoint).catch(() => {});
+    }
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/** Used when signing out: detach this device from the account on the server (so private messages stop reaching a
+ * shared phone/computer) and drop the local subscription. Best-effort; must never block signing out. */
+export const detachThisDevice = async () => {
+  if (!isNotificationSupported()) return;
+  await disableBrowserPush();
+};
+
 /** A system popup for an event that arrived over the live connection while the app is in the background (a
  * mobile browser tab that is switched away from, a minimised window). Uses the service worker, the only way
- * Android Chrome shows notifications. Does nothing while the app is in front - the in-app toast covers that. */
-export const showSystemNotification = async ({ title, body = '', link = '/hr' }) => {
+ * Android Chrome shows notifications. Does nothing while the app is in front - the in-app popup covers that. */
+export const showSystemNotification = async ({ title, body = '', link = '/hr', _id }) => {
   if (notificationPermission() !== 'granted' || document.visibilityState === 'visible') return false;
   try {
     const registration = (await navigator.serviceWorker.getRegistration()) || (await navigator.serviceWorker.register('/sw.js'));
-    await registration.showNotification(title, { body, icon: '/favicon.webp', data: { link }, tag: link, renotify: true });
+    await registration.showNotification(title, { body, icon: '/favicon.webp', data: { link, notificationId: _id || '' }, tag: link, renotify: true });
     return true;
   } catch {
     return false;

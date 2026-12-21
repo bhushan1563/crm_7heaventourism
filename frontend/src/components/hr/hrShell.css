@@ -861,3 +861,51 @@
   .hr-chat-send-btn { width: 44px; height: 44px; flex: 0 0 auto; }
   .hr-chat-emoji-popover { max-width: calc(100vw - 24px); }
 }
+
+/* ---------- In-app notification popups ---------- */
+.hr-popup-stack {
+  position: fixed;
+  top: 68px;
+  right: 16px;
+  z-index: 10000;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(360px, calc(100vw - 24px));
+  pointer-events: none;
+}
+.hr-popup {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 10px 10px 12px;
+  border: 1px solid var(--border-color);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--text-primary);
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.18);
+  animation: hrPopupIn 0.22s ease-out;
+}
+@keyframes hrPopupIn { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
+.hr-popup-main { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 10px; border: none; background: transparent; padding: 0; text-align: left; cursor: pointer; color: inherit; }
+.hr-popup-text { display: flex; flex-direction: column; min-width: 0; gap: 1px; }
+.hr-popup-title { font-weight: 700; font-size: 0.88rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hr-popup-conv { font-size: 0.72rem; color: var(--text-secondary); }
+.hr-popup-body { font-size: 0.82rem; color: var(--text-secondary); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
+.hr-popup-time { font-size: 0.68rem; color: var(--text-secondary); }
+.hr-popup-actions { flex: 0 0 auto; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.hr-popup-close { border: none; background: transparent; color: var(--text-secondary); cursor: pointer; display: inline-flex; padding: 4px; border-radius: 6px; }
+.hr-popup-close:hover { background: var(--surface-3); }
+@media (max-width: 639.98px) {
+  /* Phones: a strip across the top, under the header and clear of the notch. */
+  .hr-popup-stack { top: calc(60px + env(safe-area-inset-top)); right: 12px; left: 12px; width: auto; }
+  .hr-popup-actions .btn { min-height: 34px; }
+}
+.hr-notif-settings { display: flex; flex-direction: column; gap: 10px; padding: 12px; font-size: 0.82rem; }
+.hr-notif-settings p { margin: 0; color: var(--text-secondary); }
+.hr-notif-state { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; color: var(--text-primary); }
+.hr-notif-state.is-on { color: var(--chip-green-fg); }
+.hr-notif-state.is-bad { color: var(--chip-red-fg); }
+.hr-notif-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.hr-notif-check { display: flex; align-items: flex-start; gap: 8px; cursor: pointer; }

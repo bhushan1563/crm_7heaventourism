@@ -103,9 +103,17 @@ const userSchema = new mongoose.Schema({
   pushSubscriptions: {
     type: [{
       endpoint: { type: String, required: true },
-      keys: { p256dh: { type: String, required: true }, auth: { type: String, required: true } }
+      keys: { p256dh: { type: String, required: true }, auth: { type: String, required: true } },
+      deviceType: { type: String, default: '' }, // 'android' | 'ios' | 'desktop' | ... (informational)
+      userAgent: { type: String, default: '' },
+      createdAt: { type: Date, default: Date.now }
     }],
     default: []
+  },
+  // Per-person notification preferences. hidePreview: system/lock-screen notifications say "New message" instead of
+  // showing who wrote and what (the in-app bell is unaffected).
+  notificationPrefs: {
+    hidePreview: { type: Boolean, default: false }
   }
 }, {
   timestamps: true

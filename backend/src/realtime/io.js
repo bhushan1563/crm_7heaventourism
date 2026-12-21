@@ -2,6 +2,7 @@ import { Server } from 'socket.io';
 import jwt from 'jsonwebtoken';
 import { config } from '../config/env.js';
 import UserModel from '../models/User.js';
+import ChatThreadModel from '../models/ChatThread.js';
 
 // One socket.io server for the whole app. Every connected socket joins a room named after its own user id, so
 // "send this to user X" is just `io.to('user:<id>').emit(...)` - no per-socket bookkeeping needed elsewhere.
@@ -15,7 +16,8 @@ const onlineCounts = new Map();
 
 export const initIO = (httpServer) => {
   io = new Server(httpServer, {
-    cors: { origin: true, methods: ['GET', 'POST'] }
+    // Same-origin deployments need no CORS at all; when allowed origins are configured, only those may connect.
+    cors: { origin: config.corsOrigins?.length ? config.corsOrigins : true, methods: ['GET', 'POST'] }
   });
 
   io.use(async (socket, next) => {
@@ -39,6 +41,26 @@ export const initIO = (httpServer) => {
     onlineCounts.set(socket.userId, nextCount);
     socket.emit('presence:snapshot', { userIds: Array.from(onlineCounts.keys()) });
     if (nextCount === 1) io.emit('presence:online', { userId: socket.userId });
+
+    // Typing indicator: relayed only to the OTHER members of a conversation the sender really belongs to, and at most
+    // a few times a second per connection so a script cannot flood people.
+    let lastTypingAt = 0;
+    socket.on('chat:typing', async (payload = {}) => {
+      try {
+        const now = Date.now();
+        if (payload.typing && now - lastTypingAt < 800) return;
+        lastTypingAt = now;
+        if (typeof payload.thread !== 'string' || !/^[0-9a-f]{24}$/i.test(payload.thread)) return;
+        const thread = await ChatThreadModel.findById(payload.thread).select('participants');
+        if (!thread || !thread.participants.some((p) => String(p._id || p) === socket.userId)) return;
+        for (const p of thread.participants) {
+          const id = String(p._id || p);
+          if (id !== socket.userId) io.to(`user:${id}`).emit('chat:typing', { thread: payload.thread, userId: socket.userId, typing: Boolean(payload.typing) });
+        }
+      } catch {
+        // a typing hint is never worth an error
+      }
+    });
 
     socket.on('disconnect', () => {
       const count = (onlineCounts.get(socket.userId) || 1) - 1;

@@ -10,7 +10,8 @@ const notificationSchema = new mongoose.Schema(
     title: { type: String, required: true },
     body: { type: String, default: '' },
     link: { type: String, default: '' }, // where clicking the notification should go, e.g. /hr/chat/<threadId>
-    read: { type: Boolean, default: false }
+    read: { type: Boolean, default: false },
+    meta: { type: Object, default: {} } // optional display details for the popup, e.g. { senderName, senderAvatar, conversationName }
   },
   { timestamps: true }
 );

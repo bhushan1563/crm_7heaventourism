@@ -100,3 +100,38 @@ test('checking a notification removes it for good, and only the owner can; clear
   assert.equal(await NotificationModel.countDocuments({ user: employee.user._id }), 0);
   assert.ok(await NotificationModel.findById(theirs._id), 'clearing is only for the caller');
 });
+
+test('a push device belongs to one person at a time: signing in on it as someone else detaches it from the previous person', async () => {
+  const { default: UserModel } = await import('../../src/models/User.js');
+  const first = await app.makeUser('Sales', { hrStatus: 'verified' });
+  const second = await app.makeUser('Ops', { hrStatus: 'verified' });
+  const subscription = { endpoint: 'https://push.example.test/device-1', keys: { p256dh: 'p'.repeat(20), auth: 'a'.repeat(10) } };
+
+  assert.equal((await app.call('/api/hr/notifications/push-subscribe', { method: 'POST', token: first.token, json: { subscription } })).body.success, true);
+  assert.equal((await UserModel.findById(first.user._id)).pushSubscriptions.length, 1);
+
+  assert.equal((await app.call('/api/hr/notifications/push-subscribe', { method: 'POST', token: second.token, json: { subscription } })).body.success, true);
+  assert.equal((await UserModel.findById(first.user._id)).pushSubscriptions.length, 0, 'the previous person no longer receives on this device');
+  assert.equal((await UserModel.findById(second.user._id)).pushSubscriptions.length, 1);
+
+  // subscribing twice does not duplicate
+  await app.call('/api/hr/notifications/push-subscribe', { method: 'POST', token: second.token, json: { subscription } });
+  assert.equal((await UserModel.findById(second.user._id)).pushSubscriptions.length, 1);
+});
+
+test('notification settings: read, hide message previews, and the test button explains itself when push is not set up', async () => {
+  const me = await app.makeUser('Sales', { hrStatus: 'verified' });
+  const read = (await app.call('/api/hr/notifications/prefs', { token: me.token })).body;
+  assert.equal(read.success, true);
+  assert.equal(read.data.hidePreview, false);
+  assert.equal(read.data.devices, 0);
+
+  assert.equal((await app.call('/api/hr/notifications/prefs', { method: 'PATCH', token: me.token, json: { hidePreview: true } })).body.success, true);
+  assert.equal((await app.call('/api/hr/notifications/prefs', { token: me.token })).body.data.hidePreview, true);
+  assert.equal((await app.call('/api/hr/notifications/prefs', { method: 'PATCH', token: me.token, json: { hidePreview: 'yes' } })).body.success, false, 'only true/false is accepted');
+
+  const test = (await app.call('/api/hr/notifications/push-test', { method: 'POST', token: me.token })).body;
+  assert.equal(test.success, false);
+  assert.match(test.message, /not set up|No device/);
+  assert.equal((await app.call('/api/hr/notifications/prefs')).status, 401, 'signed-out people cannot use it');
+});

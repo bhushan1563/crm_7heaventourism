@@ -161,7 +161,19 @@ export const sendMessage = async (req, res) => {
     const toNotify = recipients.filter((r) => !mutedSet.has(String(r._id)));
     notifyUsers(
       toNotify.map((r) => r._id),
-      { type: 'chat_message', title: `New message from ${decrypted.senderName}`, body: text ? text.slice(0, 120) : 'Sent a photo', link: `/hr/chat/${thread._id}` }
+      {
+        type: 'chat_message',
+        title: `New message from ${decrypted.senderName}`,
+        body: text ? text.slice(0, 120) : 'Sent a photo',
+        link: `/hr/chat/${thread._id}`,
+        meta: {
+          threadId: String(thread._id),
+          messageId: String(message._id),
+          senderName: decrypted.senderName,
+          senderAvatar: req.user.avatar || '',
+          conversationName: thread.type === 'group' ? thread.name || 'Group chat' : ''
+        }
+      }
     ).catch(() => {});
 
     res.json({ success: true, data: decrypted });
@@ -185,6 +197,11 @@ export const markThreadRead = async (req, res) => {
     const link = `/hr/chat/${thread._id}`;
     await NotificationModel.deleteMany({ user: req.user._id, type: 'chat_message', link });
     emitToUser(req.user._id, 'notification:removed', { link });
+
+    // The others see their ticks turn blue without refreshing.
+    for (const other of otherParticipants(thread, req.user._id)) {
+      emitToUser(other._id, 'chat:read', { thread: thread._id, userId: String(req.user._id) });
+    }
 
     res.json({ success: true });
   } catch (error) {

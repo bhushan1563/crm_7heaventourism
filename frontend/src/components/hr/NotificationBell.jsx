@@ -1,13 +1,14 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Bell, BellRing, Check, BellPlus } from 'lucide-react';
+import { Bell, BellRing, Check, Settings as SettingsIcon, ArrowLeft } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import notificationService from '../../services/notificationService';
-import { useToast } from '../../context/ToastContext';
 import hrService from '../../services/hrService';
 import { getSocket } from '../../services/socket';
 import { getActiveChat } from '../../utils/activeChat';
-import { isNotificationSupported, notificationPermission, enableBrowserPush, refreshBrowserPush, showSystemNotification } from '../../services/webPush';
+import { refreshBrowserPush, showSystemNotification } from '../../services/webPush';
+import NotificationPopups from './NotificationPopups';
+import NotificationSettings from './NotificationSettings';
 import './hrShell.css';
 
 const timeAgo = (iso) => {
@@ -26,8 +27,9 @@ const timeAgo = (iso) => {
 export const NotificationBell = () => {
   const { token } = useAuth();
   const navigate = useNavigate();
-  const { showToast } = useToast();
   const [open, setOpen] = useState(false);
+  const [view, setView] = useState('list'); // 'list' | 'settings'
+  const [popups, setPopups] = useState([]);
   const [items, setItems] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const menuRef = useRef(null);
@@ -62,8 +64,11 @@ export const NotificationBell = () => {
       }
       setItems((list) => [notification, ...list.filter((n) => n._id !== notification._id)].slice(0, 50));
       setUnreadCount((count) => count + 1);
-      // The popup: a toast inside the app, and a system notification when the app is switched away from.
-      showToast(notification.body ? `${notification.title}: ${notification.body}` : notification.title, 'info');
+      // The popup: inside the app (never twice for the same notification), and a system notification when the app is
+      // switched away from.
+      if (document.visibilityState === 'visible') {
+        setPopups((list) => (list.some((p) => p._id === notification._id) ? list : [notification, ...list].slice(0, 3)));
+      }
       showSystemNotification(notification);
     };
     // The person read the conversation (here or on another device): its notifications leave the bell.
@@ -102,10 +107,25 @@ export const NotificationBell = () => {
     return () => document.removeEventListener('mousedown', onPointerDown);
   }, [open]);
 
+  const dismissPopup = useCallback((id) => setPopups((list) => list.filter((p) => p._id !== id)), []);
+
+  // The service worker talks to the open app: a notification was tapped (go there), or a push arrived while the app
+  // is in front (refresh the list in case the live connection was down).
+  useEffect(() => {
+    if (!('serviceWorker' in navigator)) return undefined;
+    const onMessage = (event) => {
+      if (event.data?.type === 'navigate' && event.data.link) navigate(event.data.link);
+      if (event.data?.type === 'push-received') load();
+    };
+    navigator.serviceWorker.addEventListener('message', onMessage);
+    return () => navigator.serviceWorker.removeEventListener('message', onMessage);
+  }, [navigate, load]);
+
   // Checking a notification takes it out of the bell (it is not kept around as "read").
   const openItem = async (item) => {
     setItems((list) => list.filter((n) => n._id !== item._id));
     if (!item.read) setUnreadCount((count) => Math.max(0, count - 1));
+    dismissPopup(item._id);
     setOpen(false);
     notificationService.remove(item._id).catch(() => { /* best-effort: it is already gone from view */ });
     if (item.link) navigate(item.link);
@@ -117,18 +137,12 @@ export const NotificationBell = () => {
     try { await notificationService.clearAll(); } catch { /* best-effort */ }
   };
 
-  const [pushEnabled, setPushEnabled] = useState(notificationPermission() === 'granted');
-  const enablePush = async () => {
-    const ok = await enableBrowserPush();
-    setPushEnabled(ok);
-  };
-
   return (
     <div className="profile-menu" ref={menuRef}>
       <button
         type="button"
         className="navbar-icon-btn"
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => { setOpen((v) => !v); setView('list'); }}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={unreadCount ? `Notifications, ${unreadCount} unread` : 'Notifications'}
@@ -140,17 +154,21 @@ export const NotificationBell = () => {
       {open && (
         <div className="profile-dropdown animate-fade-in hr-bell-dropdown" role="menu" aria-label="Notifications">
           <div className="hr-bell-head">
-            <strong>Notifications</strong>
+            <strong>{view === 'settings' ? 'Notification settings' : 'Notifications'}</strong>
             <span style={{ display: 'flex', gap: 6 }}>
-              {isNotificationSupported() && !pushEnabled && (
-                <button type="button" className="btn btn-outline btn-sm" onClick={enablePush}><BellPlus size={13} /> Enable</button>
+              {view === 'settings' ? (
+                <button type="button" className="btn btn-outline btn-sm" onClick={() => setView('list')}><ArrowLeft size={13} /> Back</button>
+              ) : (
+                <button type="button" className="btn btn-outline btn-sm" onClick={() => setView('settings')} aria-label="Notification settings" title="Notification settings"><SettingsIcon size={13} /></button>
               )}
-              {items.length > 0 && (
+              {view === 'list' && items.length > 0 && (
                 <button type="button" className="btn btn-outline btn-sm" onClick={markAll}><Check size={13} /> Clear all</button>
               )}
             </span>
           </div>
-          {items.length === 0 ? (
+          {view === 'settings' ? (
+            <NotificationSettings />
+          ) : items.length === 0 ? (
             <p className="hr-bell-empty">No notifications yet.</p>
           ) : (
             <div className="hr-bell-list">
@@ -165,6 +183,7 @@ export const NotificationBell = () => {
           )}
         </div>
       )}
+      <NotificationPopups items={popups} onOpen={openItem} onDismiss={dismissPopup} />
     </div>
   );
 };

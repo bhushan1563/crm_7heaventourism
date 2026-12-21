@@ -1,6 +1,8 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import api from '../services/api';
 import { currentLocationIfEnabled } from '../utils/geolocation';
+import { disconnectSocket } from '../services/socket';
+import { detachThisDevice } from '../services/webPush';
 
 const AuthContext = createContext(null);
 
@@ -109,6 +111,10 @@ export const AuthProvider = ({ children }) => {
     } catch (err) {
       console.warn('Failed to record logout location:', err.message);
     }
+    // Stop live updates and push for this device before the session goes, so nothing private is delivered to the
+    // next person who uses it. Best-effort and never allowed to hold up signing out.
+    try { disconnectSocket(); } catch { /* ignore */ }
+    try { await Promise.race([detachThisDevice(), new Promise((resolve) => setTimeout(resolve, 2500))]); } catch { /* ignore */ }
     localStorage.removeItem('7heaven_token');
     localStorage.removeItem('7heaven_user');
     localStorage.removeItem('7heaven_rights');
