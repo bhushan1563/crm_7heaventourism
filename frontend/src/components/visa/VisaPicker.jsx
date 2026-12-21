@@ -4,6 +4,7 @@ import Modal from '../Modal';
 import visaService from '../../services/visaService';
 import { getErrorMessage } from '../../services/api';
 import { feeSummary } from '../../utils/visaList';
+import '../../pages/itineraries.css';
 
 /**
  * Choose a visa from the visa list to fill a visa quotation. `onPick(visa)` receives the whole visa (with its checklist and

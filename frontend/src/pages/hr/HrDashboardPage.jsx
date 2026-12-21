@@ -27,6 +27,7 @@ import Avatar from '../../components/hr/Avatar';
 import MarkAttendance from '../../components/hr/MarkAttendance';
 import StatusDonut from '../../components/hr/charts/StatusDonut';
 import KpiTile from '../../components/hr/charts/KpiTile';
+import '../itineraries.css';
 import '../../components/hr/hrShell.css';
 import '../../components/hr/hrCalendar.css';
 

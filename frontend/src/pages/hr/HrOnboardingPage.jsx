@@ -9,6 +9,7 @@ import { photoProblem } from '../../utils/photos';
 import { digitsOnly, aadhaarProblem, panProblem, mobileProblem, bloodGroupProblem, emailProblem, bareMobile, BLOOD_GROUPS } from '../../utils/hrValidators';
 import PageLoader from '../../components/PageLoader';
 import HrDashboardPage from './HrDashboardPage';
+import '../itineraries.css';
 import '../../components/hr/hrShell.css';
 
 // Restricts what can even be typed (digitsOnly, upper-cased letters+digits, ...) and caps length to the real
