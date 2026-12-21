@@ -221,3 +221,12 @@ test('any member can rename a group and add/remove people; a direct chat cannot 
   assert.equal(directRename.success, false);
   assert.match(directRename.message, /only group chats/i);
 });
+
+test('a conversation whose last message is a photo previews as "Photo", not "No messages yet"', async () => {
+  const fresh = await app.makeUser('Sales', { hrStatus: 'verified' });
+  const thread = (await api('/threads', { method: 'POST', token: asha.token, json: { participantIds: [String(fresh.user._id)] } })).body.data;
+  const up = (await app.call(mediaPath('hr_chat'), { method: 'POST', token: asha.token, form: photoForm({ image: fakeImage.jpeg(800, 600, 1000) }) })).body.data;
+  await api(`/threads/${thread._id}/messages`, { method: 'POST', token: asha.token, json: { attachments: [up] } });
+  const mine = (await api('/threads', { token: fresh.token })).body.data.find((t) => String(t._id) === String(thread._id));
+  assert.equal(mine.lastMessagePreview, '📷 Photo');
+});

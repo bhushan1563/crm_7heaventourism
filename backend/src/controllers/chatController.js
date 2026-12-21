@@ -57,7 +57,7 @@ const threadSummary = async (thread, userId) => {
     name: thread.name,
     participants: thread.participants,
     lastMessageAt: thread.lastMessageAt,
-    lastMessagePreview: last ? (last.deletedAt ? 'Message deleted.' : decryptText(last).slice(0, 80)) : '',
+    lastMessagePreview: last ? (last.deletedAt ? 'Message deleted.' : decryptText(last).slice(0, 80) || (last.attachments?.length ? '📷 Photo' : '')) : '',
     muted: (thread.mutedBy || []).some((id) => String(id) === String(userId)),
     unreadCount: await ChatMessageModel.countDocuments({
       thread: thread._id,

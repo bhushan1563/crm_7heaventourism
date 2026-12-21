@@ -293,9 +293,9 @@ export const ChatPage = () => {
     if (!threadId) return;
     const res = await hrService.listMessages(threadId);
     if (res.success) setMessages(res.data);
-    hrService.markThreadRead(threadId).then(() => {
-      setThreads((list) => list.map((t) => (t._id === threadId ? { ...t, unreadCount: 0 } : t)));
-    });
+    // Awaited: callers refresh the conversation list right after, and it must see the read already recorded.
+    try { await hrService.markThreadRead(threadId); } catch { /* the next refresh will correct the badge */ }
+    setThreads((list) => list.map((t) => (String(t._id) === String(threadId) ? { ...t, unreadCount: 0 } : t)));
   }, []);
   useEffect(() => { loadMessages(activeId); }, [activeId, loadMessages]);
 
@@ -317,10 +317,15 @@ export const ChatPage = () => {
   useEffect(() => {
     let active = true;
     let socket = null;
-    const onMessage = (message) => {
+    const onMessage = async (message) => {
       if (String(message.thread) === String(activeId)) {
         setMessages((list) => (list.some((m) => String(m._id) === String(message._id)) ? list : [...list, message]));
-        if (document.visibilityState === 'visible') hrService.markThreadRead(message.thread); // read only once it is actually on screen
+        if (document.visibilityState === 'visible') {
+          // Read only once it is actually on screen: clear its unread badge at once, then tell the server and WAIT for it, so
+          // the list refresh below cannot bring the badge back from a count that was fetched before the read was recorded.
+          setThreads((list) => list.map((t) => (String(t._id) === String(message.thread) ? { ...t, unreadCount: 0 } : t)));
+          try { await hrService.markThreadRead(message.thread); } catch { /* the refresh below shows the truth */ }
+        }
       }
       loadThreads();
     };
@@ -347,7 +352,7 @@ export const ChatPage = () => {
       setMessages((list) => list.map((m) => ((m.readBy || []).some((r) => String(r.user?._id || r.user) === String(userId)) ? m : { ...m, readBy: [...(m.readBy || []), { user: userId }] })));
     };
     // After a dropped connection (phone locked, network change) anything sent meanwhile is fetched again.
-    const resync = () => { loadThreads(); loadMessages(activeId); };
+    const resync = () => { Promise.resolve(loadMessages(activeId)).finally(() => loadThreads()); }; // read first, then refresh the list
     const onVisible = () => { if (document.visibilityState === 'visible') resync(); };
     document.addEventListener('visibilitychange', onVisible);
     Promise.resolve(getSocket(token)).then((s) => {

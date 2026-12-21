@@ -188,3 +188,25 @@ describe('live typing and read receipts', () => {
     expect(await screen.findByText('✓✓')).toBeInTheDocument();
   });
 });
+
+describe('unread badges on a conversation that is being read', () => {
+  it('a message arriving in the open conversation leaves no unread badge or notification behind', async () => {
+    // a server that records the read only after a delay, like a real one: a list fetched before then still counts it unread
+    let unread = 0;
+    hrService.listThreads.mockImplementation(async () => ({ success: true, data: [{ ...thread, unreadCount: unread }] }));
+    hrService.listMessages.mockResolvedValue({ success: true, data: [] });
+    hrService.markThreadRead.mockImplementation(() => new Promise((resolve) => setTimeout(() => { unread = 0; resolve({ success: true }); }, 40)));
+    show();
+    await screen.findAllByText('Raj Shah');
+    await waitFor(() => expect(h.handlers['chat:message']).toBeTypeOf('function'));
+    await waitFor(() => expect(hrService.listMessages).toHaveBeenCalled());
+    await act(async () => { await new Promise((r) => setTimeout(r, 60)); }); // the page re-registers its handler for the opened conversation
+
+    unread = 1; // Raj's message is saved on the server, unread for me
+    await act(async () => { await h.handlers['chat:message']({ ...message, _id: 'm7', text: 'Are you there?' }); });
+    expect(await screen.findByText('Are you there?')).toBeInTheDocument();
+    await waitFor(() => expect(hrService.markThreadRead).toHaveBeenCalledWith('t1'));
+    await act(async () => { await new Promise((r) => setTimeout(r, 200)); });
+    expect(document.querySelector('.hr-chat-thread-row .hr-bell-badge')).toBeNull(); // no "1" next to the conversation
+  });
+});

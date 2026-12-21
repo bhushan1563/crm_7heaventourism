@@ -159,6 +159,21 @@ try {
   const dupes = ((await pa.text()).match(/Yes, give me/g) || []).length;
   check('no duplicate message', dupes >= 1 && (await pa.eval(`[...document.querySelectorAll('.hr-chat-bubble-text')].filter((e) => e.innerText.includes('Yes, give me')).length`)) === 1);
 
+  // --- while A is reading the conversation, a new message (text, then a photo with no caption) must leave no unread badge behind
+  await api(`/threads/${TID}/messages`, { method: 'POST', token: B.token, json: { text: 'badge check' } });
+  await until('badge-check text on A', async () => (await pa.text()).includes('badge check'), 6000);
+  await sleep(1500);
+  const listBadge = async () => pa.eval(`!!document.querySelector('.hr-chat-thread-row .hr-bell-badge')`);
+  const bellBadge = async () => pa.eval(`!!document.querySelector('.app-navbar .hr-bell-badge')`);
+  check('a message arriving in the conversation A is reading leaves no unread badge (list or bell)', !(await listBadge()) && !(await bellBadge()));
+  const photo = (await app.call(mediaPath('hr_chat'), { method: 'POST', token: B.token, form: photoForm({ image: fakeImage.jpeg(800, 600, 1000) }) })).body.data;
+  await api(`/threads/${TID}/messages`, { method: 'POST', token: B.token, json: { attachments: [photo] } });
+  await until('photo on A', async () => pa.eval(`!!document.querySelector('.hr-chat-attachment img')`), 6000);
+  await sleep(1500);
+  const photoPreview = await pa.eval(`[...document.querySelectorAll('.hr-chat-thread-preview')].map((e) => e.innerText).join('|')`);
+  check('a photo with no caption shows as "Photo" in the list, not "No messages yet"', /Photo/.test(photoPreview) && !/No messages yet/.test(photoPreview), photoPreview);
+  check('...and a photo arriving in the open conversation leaves no unread badge either', !(await listBadge()) && !(await bellBadge()));
+
   // --- a second session of B (another tab) receives live too
   const pb2 = await session(B, `${BASE}/hr/chat/${TID}`); await sleep(2000);
   await api(`/threads/${TID}/messages`, { method: 'POST', token: A.token, json: { text: 'second-device check' } });

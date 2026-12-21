@@ -57,11 +57,14 @@ export const HrChatWidget = () => {
   useEffect(() => {
     let active = true;
     let socket = null;
-    const onMessage = (message) => {
+    const onMessage = async (message) => {
       // Only a conversation that is open on screen counts as seen; a closed panel must leave it unread.
       if (isOpen && String(message.thread) === String(activeId)) {
         setMessages((list) => (list.some((m) => String(m._id) === String(message._id)) ? list : [...list, message]));
-        if (document.visibilityState === 'visible') hrService.markThreadRead(message.thread);
+        if (document.visibilityState === 'visible') {
+          // wait for the read to be recorded before refreshing the list, or the unread badge would come straight back
+          try { await hrService.markThreadRead(message.thread); } catch { /* the refresh shows the truth */ }
+        }
       }
       loadThreads();
     };
