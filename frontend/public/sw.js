@@ -21,8 +21,8 @@ self.addEventListener('push', (event) => {
       }
       return self.registration.showNotification(payload.title, {
         body: payload.body,
-        icon: '/favicon.webp',
-        badge: '/favicon.webp',
+        icon: '/icon-v2-192.png',
+        badge: '/icon-v2-192.png',
         tag: payload.tag || payload.notificationId || 'hr', // the same conversation replaces its earlier notification instead of stacking
         renotify: true,
         timestamp: Date.now(),

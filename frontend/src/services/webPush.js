@@ -106,7 +106,7 @@ export const showSystemNotification = async ({ title, body = '', link = '/hr', _
   try {
     const registration = (await navigator.serviceWorker.getRegistration()) || (await navigator.serviceWorker.register('/sw.js'));
     await registration.showNotification(title, {
-      body, icon: '/favicon.webp', badge: '/favicon.webp', data: { link, notificationId: _id || '' }, tag: tag || link, renotify: true,
+      body, icon: '/icon-v2-192.png', badge: '/icon-v2-192.png', data: { link, notificationId: _id || '' }, tag: tag || link, renotify: true,
       timestamp: Date.now(), vibrate: [120, 60, 120], actions: [{ action: 'open', title: 'Open' }]
     });
     return true;

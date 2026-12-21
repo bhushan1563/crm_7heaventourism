@@ -1,6 +1,7 @@
 import PayslipModel from '../models/Payslip.js';
 import UserModel from '../models/User.js';
-import { sendMail, resolveRecipient } from '../config/mailer.js';
+import { sendMail, resolveRecipient, getAppUrl } from '../config/mailer.js';
+import { appLinkHtml } from '../utils/appUrl.js';
 import { amountInWords } from '../utils/numberWords.js';
 import { friendlyMessage } from '../utils/errors.js';
 import { isAdminRole } from '../utils/security.js';
@@ -109,7 +110,7 @@ export const emailPayslip = async (req, res) => {
     const result = await sendMail({
       to,
       subject: `Your payslip for ${label} - 7Heaven Tourism`,
-      html: `<p>Dear ${payslip.user.firstName},</p><p>Your payslip for <strong>${label}</strong> is ready. Net payable: <strong>Rs ${payslip.netPayable.toLocaleString('en-IN')}</strong> (${payslip.netPayableWords}).</p><p>Sign in to HR Management to view the full breakdown.</p>`
+      html: `<p>Dear ${payslip.user.firstName},</p><p>Your payslip for <strong>${label}</strong> is ready. Net payable: <strong>Rs ${payslip.netPayable.toLocaleString('en-IN')}</strong> (${payslip.netPayableWords}).</p><p>Sign in to HR Management to view the full breakdown.</p>${appLinkHtml(await getAppUrl(), '/hr/payroll', 'View my payslip')}`
     });
     if (!result.success) return fail(res, result.message);
     payslip.emailedAt = new Date();

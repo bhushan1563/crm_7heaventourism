@@ -1,7 +1,8 @@
 import cron from 'node-cron';
 import PayslipModel from '../models/Payslip.js';
 import HrSettingsModel, { HR_SETTINGS_KEY } from '../models/HrSettings.js';
-import { sendMail, resolveRecipient } from '../config/mailer.js';
+import { sendMail, resolveRecipient, getAppUrl } from '../config/mailer.js';
+import { appLinkHtml } from '../utils/appUrl.js';
 import UserModel from '../models/User.js';
 import { createOrUpdatePayslip } from '../controllers/payrollController.js';
 
@@ -84,6 +85,7 @@ export const emailDuePayslips = async (now = new Date()) => {
   if (now.getDate() !== drawDay) return { checked: 0, sent: 0 };
   if (settings?.payslip?.autoEmail === false) return { checked: 0, sent: 0 }; // switched off in HR Settings
   const company = settings?.payslip?.company?.name || '7Heaven Tourism';
+  const appUrl = await getAppUrl();
 
   const month = now.getMonth() + 1;
   const year = now.getFullYear();
@@ -96,7 +98,7 @@ export const emailDuePayslips = async (now = new Date()) => {
     const result = await sendMail({
       to,
       subject: `Your payslip for ${label} - ${company}`,
-      html: `<p>Dear ${payslip.user?.firstName || ''},</p><p>Your payslip for <strong>${label}</strong> is ready. Net payable: <strong>Rs ${payslip.netPayable.toLocaleString('en-IN')}</strong> (${payslip.netPayableWords}).</p><p>Sign in to HR Management to view the full breakdown.</p>`
+      html: `<p>Dear ${payslip.user?.firstName || ''},</p><p>Your payslip for <strong>${label}</strong> is ready. Net payable: <strong>Rs ${payslip.netPayable.toLocaleString('en-IN')}</strong> (${payslip.netPayableWords}).</p><p>Sign in to HR Management to view the full breakdown.</p>${appLinkHtml(appUrl, '/hr/payroll', 'View my payslip')}`
     });
     if (result.success) {
       payslip.emailedAt = new Date();

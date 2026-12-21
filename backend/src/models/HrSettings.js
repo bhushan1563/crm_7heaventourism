@@ -16,6 +16,8 @@ const hrSettingsSchema = new mongoose.Schema(
     payslipDrawDay: { type: Number, default: 5 }, // day of the month payslips are generated
     // Admin-facing on/off switch for geolocation capture across check-in/out and login/logout. Off means the
     // browser is never asked for a location at all, not just that it's discarded after capture.
+    // The address the app is opened at (https://crm.example.com): emails link into it. Empty = emails carry no links.
+    appUrl: { type: String, default: '' },
     locationTrackingEnabled: { type: Boolean, default: true },
     smtp: {
       host: { type: String, default: '' },

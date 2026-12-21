@@ -5,7 +5,6 @@ import { API_ORIGIN } from '../services/api';
 import { enableBrowserPush, getPushState, refreshBrowserPush } from '../services/webPush';
 import { askForLocation, getLocationState } from '../utils/devicePermissions';
 import { getInstallEvent, isAndroid, isInstalledApp, isIos, isMobileDevice, onInstallEvent, promptInstall } from '../utils/installPrompt';
-import logo from '../assets/logo.webp';
 
 const DONE_KEY = 'setup-gate-done';
 const sessionDone = () => { try { return sessionStorage.getItem(DONE_KEY) === '1'; } catch { return false; } };
@@ -62,7 +61,7 @@ export const SetupGate = () => {
   return (
     <div className="setup-gate" role="dialog" aria-modal="true" aria-labelledby="setup-title">
       <div className="setup-card">
-        <img className="setup-logo" src={logo} alt="" />
+        <img className="setup-logo" src="/icon-v2-192.png" alt="" />
         <h1 id="setup-title">Set up 7Heaven on your phone</h1>
         <p className="setup-lead">Two quick permissions, so you never miss a message and your attendance is recorded. You can change them any time in your phone's browser settings.</p>
 

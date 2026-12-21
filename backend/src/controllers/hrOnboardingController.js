@@ -2,7 +2,8 @@ import UserModel from '../models/User.js';
 import MediaModel from '../models/Media.js';
 import { friendlyMessage } from '../utils/errors.js';
 import { notifyUser, notifyUsers } from '../utils/notify.js';
-import { sendMail } from '../config/mailer.js';
+import { sendMail, getAppUrl } from '../config/mailer.js';
+import { appLinkHtml } from '../utils/appUrl.js';
 import { isValidEmail } from '../utils/security.js';
 import { aadhaarProblem, panProblem, mobileProblem, bloodGroupProblem, bareMobile } from '../utils/hrValidators.js';
 
@@ -24,12 +25,13 @@ const emailDecision = async (user, decision) => {
   const to = (user.notificationEmail || user.hrProfile?.personalEmail || user.email || '').trim();
   const name = escapeHtml(user.firstName || 'there');
   const approved = decision === 'approved';
+  const appLink = appLinkHtml(await getAppUrl(), '/hr', approved ? 'Open HR Management' : 'Open the app to resubmit');
   const result = await sendMail({
     to,
     subject: approved ? 'Your HR onboarding is verified - 7Heaven Tourism' : 'Your HR onboarding needs changes - 7Heaven Tourism',
     html: approved
-      ? `<p>Dear ${name},</p><p>Your documents have been verified and your HR onboarding is <strong>approved</strong>.${user.employeeId ? ` Your employee ID is <strong>${escapeHtml(user.employeeId)}</strong>.` : ''}</p><p>You can now sign in and use HR Management - attendance, leave, tasks, payslips and chat.</p><p>Welcome aboard!<br />7Heaven Tourism</p>`
-      : `<p>Dear ${name},</p><p>Your HR onboarding could not be approved yet.</p><p><strong>Reason:</strong> ${escapeHtml(user.hrProfile?.rejectionReason)}</p><p>Please sign in, correct your details or documents and submit again.</p><p>7Heaven Tourism</p>`
+      ? `<p>Dear ${name},</p><p>Your documents have been verified and your HR onboarding is <strong>approved</strong>.${user.employeeId ? ` Your employee ID is <strong>${escapeHtml(user.employeeId)}</strong>.` : ''}</p><p>You can now sign in and use HR Management - attendance, leave, tasks, payslips and chat.</p><p>Welcome aboard!<br />7Heaven Tourism</p>${appLink}`
+      : `<p>Dear ${name},</p><p>Your HR onboarding could not be approved yet.</p><p><strong>Reason:</strong> ${escapeHtml(user.hrProfile?.rejectionReason)}</p><p>Please sign in, correct your details or documents and submit again.</p><p>7Heaven Tourism</p>${appLink}`
   });
   if (!result.success) console.warn(`[7Heaven] Onboarding ${decision} email not sent: ${result.message}`);
 };

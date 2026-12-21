@@ -1,7 +1,8 @@
 import HrSettingsModel, { HR_SETTINGS_KEY } from '../models/HrSettings.js';
 import { friendlyMessage } from '../utils/errors.js';
 import { cleanPayslipSettings } from '../utils/payslipSettings.js';
-import { sendMail, resolveRecipient } from '../config/mailer.js';
+import { appLinkHtml, cleanAppUrl } from '../utils/appUrl.js';
+import { sendMail, resolveRecipient, getAppUrl } from '../config/mailer.js';
 
 const MAX_TEST_LOG = 10;
 
@@ -41,7 +42,7 @@ export const getHrSettings = async (req, res) => {
 
 export const updateHrSettings = async (req, res) => {
   try {
-    const { weeklyOffDays, shiftStart, shiftEnd, lateGraceMinutes, payslipDrawDay, smtp, locationTrackingEnabled, payslip } = req.body;
+    const { weeklyOffDays, shiftStart, shiftEnd, lateGraceMinutes, payslipDrawDay, smtp, locationTrackingEnabled, payslip, appUrl } = req.body;
     const update = { updatedBy: String(req.user._id), updatedByName: fullName(req.user) };
     if (weeklyOffDays !== undefined) update.weeklyOffDays = weeklyOffDays;
     if (shiftStart !== undefined) update.shiftStart = shiftStart;
@@ -50,6 +51,11 @@ export const updateHrSettings = async (req, res) => {
     if (payslipDrawDay !== undefined) update.payslipDrawDay = payslipDrawDay;
     if (smtp !== undefined) update.smtp = smtp;
     if (locationTrackingEnabled !== undefined) update.locationTrackingEnabled = Boolean(locationTrackingEnabled);
+    if (appUrl !== undefined) {
+      const cleaned = cleanAppUrl(appUrl);
+      if (cleaned.error) return fail(res, cleaned.error);
+      update.appUrl = cleaned.value;
+    }
     if (payslip !== undefined) {
       const cleaned = cleanPayslipSettings(payslip);
       if (cleaned.error) return fail(res, cleaned.error);
@@ -81,7 +87,7 @@ export const sendTestEmail = async (req, res) => {
       to,
       subject: '7Heaven HR - test email',
       text: 'This is a test email from the 7Heaven HR Settings screen. If you received this, SMTP is configured correctly.',
-      html: '<p>This is a test email from the 7Heaven HR Settings screen. If you received this, SMTP is configured correctly.</p>'
+      html: `<p>This is a test email from the 7Heaven HR Settings screen. If you received this, email is set up correctly.</p>${appLinkHtml(await getAppUrl(), '/hr/settings', 'Open HR Settings')}`
     });
 
     const settings = await HrSettingsModel.findOneAndUpdate(

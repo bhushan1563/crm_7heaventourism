@@ -1,6 +1,6 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlertCircle, ArrowLeft, Bell, BellOff, Edit2, ImagePlus, LogOut, MessageSquarePlus, MoreVertical,
+  AlertCircle, ArrowLeft, Bell, BellOff, ChevronDown, Edit2, ImagePlus, LogOut, MessageSquarePlus, MoreVertical,
   Search, Send, Smile, Trash2, UserPlus, Users, X
 } from 'lucide-react';
 import { useParams } from 'react-router-dom';
@@ -12,6 +12,7 @@ import { getErrorMessage } from '../../services/api';
 import { getSocket } from '../../services/socket';
 import { usePresence } from '../../hooks/usePresence';
 import { useLiveStatus } from '../../hooks/useLiveStatus';
+import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { setActiveChat } from '../../utils/activeChat';
 import { API_ORIGIN } from '../../services/api';
 import PageLoader from '../../components/PageLoader';
@@ -232,6 +233,7 @@ export const ChatPage = () => {
   const { threadId: routeThreadId } = useParams(); // /hr/chat/:threadId - where a chat notification leads
   const online = usePresence();
   const live = useLiveStatus(token);
+  const isPhone = useMediaQuery('(max-width: 760px)');
   const [threads, setThreads] = useState([]);
   const [activeId, setActiveId] = useState(null);
   // Phones show the conversation list OR one conversation (like a messaging app); this says which. Wider screens show both.
@@ -251,7 +253,11 @@ export const ChatPage = () => {
   const [managingMembers, setManagingMembers] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [renameValue, setRenameValue] = useState('');
-  const bottomRef = useRef(null);
+  const msgsRef = useRef(null);
+  const stickRef = useRef(true); // true while the person is at the newest message: new messages then keep it in view
+  const lastCountRef = useRef(0);
+  const [showJump, setShowJump] = useState(false);
+  const [newBelow, setNewBelow] = useState(0);
   const fileInputRef = useRef(null);
   const { showToast } = useToast();
 
@@ -312,7 +318,71 @@ export const ChatPage = () => {
   }, [live.down, activeId, loadThreads, loadMessages]);
   useEffect(() => { setMenuOpen(false); setManagingMembers(false); setRenaming(false); }, [activeId]);
 
-  useEffect(() => { bottomRef.current?.scrollIntoView?.({ block: 'nearest' }); }, [messages]);
+  const phoneConversation = isPhone && chatOpen && Boolean(threads.find((t) => String(t._id) === String(activeId)));
+
+  // Scrolling like a messaging app: a conversation opens at its newest message; new messages keep it in view while the
+  // person is at the bottom (and always for their own sends); if they scrolled up to read, a "jump to latest" button
+  // appears with how many arrived meanwhile, instead of yanking the page.
+  const scrollToBottom = useCallback((smooth = false) => {
+    const el = msgsRef.current;
+    if (!el) return;
+    if (el.scrollTo) el.scrollTo({ top: el.scrollHeight, behavior: smooth ? 'smooth' : 'auto' });
+    else el.scrollTop = el.scrollHeight;
+    stickRef.current = true;
+    setShowJump(false);
+    setNewBelow(0);
+  }, []);
+  const onMessagesScroll = () => {
+    const el = msgsRef.current;
+    if (!el) return;
+    const near = el.scrollHeight - el.scrollTop - el.clientHeight < 90;
+    stickRef.current = near;
+    setShowJump(!near);
+    if (near) setNewBelow(0);
+  };
+  useEffect(() => { stickRef.current = true; lastCountRef.current = 0; setShowJump(false); setNewBelow(0); }, [activeId]);
+  // When the message area changes size (the screen goes full-size, the keyboard opens or closes, the phone turns), a person who
+  // is at the newest message stays at it - the box never slides away from under them.
+  useEffect(() => {
+    const el = msgsRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return undefined;
+    const ro = new ResizeObserver(() => { if (stickRef.current) el.scrollTop = el.scrollHeight; });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [activeId, phoneConversation]);
+  useLayoutEffect(() => {
+    if (!msgsRef.current) return;
+    const added = messages.length - lastCountRef.current;
+    lastCountRef.current = messages.length;
+    const last = messages[messages.length - 1];
+    const mineLast = last && String(last.sender?._id || last.sender) === String(user?._id);
+    if (stickRef.current || mineLast) scrollToBottom(false);
+    else if (added > 0) setNewBelow((n) => n + added);
+  }, [messages, user, scrollToBottom]);
+
+  // On a phone an open conversation takes the whole screen (no app bar, banners or card around it), and follows the
+  // keyboard: its height is the visible height, so the message box is never hidden behind the keyboard.
+  useEffect(() => {
+    document.documentElement.classList.toggle('hr-chat-fullscreen', phoneConversation);
+    return () => document.documentElement.classList.remove('hr-chat-fullscreen');
+  }, [phoneConversation]);
+  useEffect(() => {
+    const vv = typeof window !== 'undefined' ? window.visualViewport : null;
+    if (!phoneConversation || !vv) return undefined;
+    const set = () => {
+      document.documentElement.style.setProperty('--chat-vh', `${vv.height}px`);
+      document.documentElement.style.setProperty('--chat-top', `${vv.offsetTop}px`);
+    };
+    set();
+    vv.addEventListener('resize', set);
+    vv.addEventListener('scroll', set);
+    return () => {
+      vv.removeEventListener('resize', set);
+      vv.removeEventListener('scroll', set);
+      document.documentElement.style.removeProperty('--chat-vh');
+      document.documentElement.style.removeProperty('--chat-top');
+    };
+  }, [phoneConversation]);
 
   useEffect(() => {
     let active = true;
@@ -565,7 +635,7 @@ export const ChatPage = () => {
                     className={`hr-chat-thread-row ${String(thread._id) === String(activeId) ? 'is-active' : ''}`}
                     onClick={() => { setActiveId(thread._id); setChatOpen(true); }}
                   >
-                    <Avatar {...threadAvatarProps(thread, user?._id)} size={34} online={other ? online.has(String(other._id)) : undefined} />
+                    <Avatar {...threadAvatarProps(thread, user?._id)} size={isPhone ? 50 : 34} online={other ? online.has(String(other._id)) : undefined} />
                     <span className="hr-chat-thread-main">
                       <span className="hr-chat-thread-name">{thread.type === 'group' && <Users size={12} />} {threadLabel(thread, user?._id)}</span>
                       <span className="hr-chat-thread-preview">{thread.lastMessagePreview || 'No messages yet'}</span>
@@ -579,6 +649,12 @@ export const ChatPage = () => {
               })
             )}
           </div>
+
+          {isPhone && !chatOpen && (
+            <button type="button" className="hr-chat-fab" onClick={() => setStarting(true)} aria-label="Write to someone">
+              <MessageSquarePlus size={24} />
+            </button>
+          )}
 
           <div className="hr-chat-conversation">
             {!activeThread ? (
@@ -655,20 +731,25 @@ export const ChatPage = () => {
                   />
                 ) : (
                   <>
-                    <div className="hr-chat-messages">
-                      {messages.map((m) => {
-                        const mine = String(m.sender?._id || m.sender) === String(user?._id);
-                        const senderUser = activeThread.participants.find((p) => String(p._id) === String(m.sender?._id || m.sender));
+                    <div className={`hr-chat-messages-wrap is-${activeThread.type}`}>
+                    <div className="hr-chat-messages" ref={msgsRef} onScroll={onMessagesScroll} onLoadCapture={() => { if (stickRef.current) scrollToBottom(false); }}>
+                      {messages.map((m, idx) => {
+                        const senderId = String(m.sender?._id || m.sender);
+                        const mine = senderId === String(user?._id);
+                        const senderUser = activeThread.participants.find((p) => String(p._id) === senderId);
                         const dateKey = dateKeyOf(m.createdAt);
                         const showSep = dateKey !== lastDateKey;
                         lastDateKey = dateKey;
+                        // a run of messages from the same person within 5 minutes reads as one group, like WhatsApp
+                        const prev = messages[idx - 1];
+                        const cont = Boolean(prev) && !showSep && String(prev.sender?._id || prev.sender) === senderId && new Date(m.createdAt) - new Date(prev.createdAt) < 5 * 60 * 1000;
                         return (
                           <React.Fragment key={m._id}>
                             {showSep && <DateSeparator dateKey={dateKey} />}
-                            <div className={`hr-chat-bubble-row ${mine ? 'is-mine' : ''}`}>
-                              {!mine && <Avatar firstName={m.senderName?.split(' ')[0]} lastName={m.senderName?.split(' ')[1]} avatar={senderUser?.avatar} size={26} online={online.has(String(senderUser?._id))} />}
+                            <div className={`hr-chat-bubble-row ${mine ? 'is-mine' : ''}${cont ? ' is-cont' : ''}`}>
+                              {!mine && (cont ? <span className="hr-chat-avatar-gap" /> : <Avatar firstName={m.senderName?.split(' ')[0]} lastName={m.senderName?.split(' ')[1]} avatar={senderUser?.avatar} size={26} online={online.has(String(senderUser?._id))} />)}
                               <div className={`hr-chat-bubble ${mine ? 'is-mine' : ''}`}>
-                                {!mine && activeThread.type === 'group' && <span className="hr-chat-bubble-sender">{m.senderName}</span>}
+                                {!mine && !cont && activeThread.type === 'group' && <span className="hr-chat-bubble-sender">{m.senderName}</span>}
                                 {m.deletedAt ? (
                                   <span className="hr-chat-bubble-text hr-chat-bubble-deleted">Message deleted.</span>
                                 ) : (
@@ -691,7 +772,13 @@ export const ChatPage = () => {
                           </React.Fragment>
                         );
                       })}
-                      <div ref={bottomRef} />
+                    </div>
+                    {showJump && (
+                      <button type="button" className="hr-chat-jump" onClick={() => scrollToBottom(true)} aria-label={newBelow ? `Jump to the latest message (${newBelow} new)` : 'Jump to the latest message'}>
+                        {newBelow > 0 && <span className="hr-chat-jump-count">{newBelow}</span>}
+                        <ChevronDown size={20} />
+                      </button>
+                    )}
                     </div>
                   </>
                 )}

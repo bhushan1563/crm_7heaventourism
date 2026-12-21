@@ -40,6 +40,30 @@ describe('an Admin', () => {
     await waitFor(() => expect(hrService.updateHrSettings).toHaveBeenCalled());
   });
 
+  it('sets the app address (used for links in emails), including with one click for this site', async () => {
+    hrService.updateHrSettings.mockResolvedValue({ success: true, data: settings });
+    show();
+    const input = await screen.findByLabelText('App address');
+    await userEvent.type(input, 'crm.example.in');
+    await userEvent.click(screen.getByRole('button', { name: /save settings/i }));
+    await waitFor(() => expect(hrService.updateHrSettings).toHaveBeenCalledWith(expect.objectContaining({ appUrl: 'crm.example.in' })));
+    await userEvent.click(screen.getByRole('button', { name: /Use this site's address/ }));
+    expect(input).toHaveValue(window.location.origin);
+  });
+
+  it('fills the Gmail or Outlook email server in one click, and says whether email is set up', async () => {
+    show();
+    expect(await screen.findByText('Not set up yet')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Use Gmail' }));
+    expect(screen.getByLabelText('Host')).toHaveValue('smtp.gmail.com');
+    expect(screen.getByLabelText('Port')).toHaveValue(587);
+    expect(screen.getByText('How to set up Gmail (App password)')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /Use Outlook/ }));
+    expect(screen.getByLabelText('Host')).toHaveValue('smtp.office365.com');
+    await userEvent.type(screen.getByLabelText('From address'), 'hr@example.com');
+    expect(screen.getByText('Set up')).toBeInTheDocument();
+  });
+
   it('can turn location tracking off, so the browser is never asked for a location at all', async () => {
     hrService.updateHrSettings.mockResolvedValue({ success: true, data: { ...settings, locationTrackingEnabled: false } });
     show();

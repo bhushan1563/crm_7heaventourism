@@ -46,6 +46,7 @@ import chatRoutes from './routes/chatRoutes.js';
 import notificationRoutes from './routes/notificationRoutes.js';
 import schedulePayslipMailer from './jobs/payslipMailer.js';
 import { initIO } from './realtime/io.js';
+import { isPushConfigured } from './utils/webPush.js';
 import { serveMedia } from './controllers/mediaController.js';
 import { serveFinderImage } from './controllers/hotelFinderController.js';
 
@@ -135,6 +136,8 @@ app.get('/api/health', (req, res) => {
     status: dbUp ? 'healthy' : 'degraded',
     app: '7Heaven Luxury Travel CRM',
     database: dbUp ? 'connected' : 'disconnected',
+    // Whether the server has the push keys (notifications when the app is closed); says nothing secret.
+    push: isPushConfigured() ? 'configured' : 'not configured',
     timestamp: new Date().toISOString(),
     version: '1.0.0'
   });

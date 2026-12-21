@@ -153,7 +153,34 @@ export const HrSettingsPage = () => {
             </label>
           </div>
 
-          <div className="edit-section-head"><h3>SMTP (outgoing email)</h3></div>
+          <div className="edit-section-head"><h3>App address</h3></div>
+          <p className="hr-queue-meta">The address your team opens the app at. Emails (payslips, onboarding approvals, the test email) use it to add an "Open 7Heaven" link that goes straight to the right page.</p>
+          <div className="form-group">
+            <label className="form-label" htmlFor="app-url">App address</label>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <input id="app-url" className="form-input" style={{ flex: '1 1 260px' }} placeholder="https://crm.yourcompany.in" value={form.appUrl || ''} onChange={(e) => setForm((f) => ({ ...f, appUrl: e.target.value }))} />
+              <button type="button" className="btn btn-outline btn-sm" onClick={() => setForm((f) => ({ ...f, appUrl: window.location.origin }))}>Use this site's address</button>
+            </div>
+          </div>
+
+          <div className="edit-section-head">
+            <h3>Email (SMTP)</h3>
+            <span className={`hr-status-chip ${form.smtp.host && form.smtp.fromAddress ? 'is-verified' : 'is-pending'}`}>{form.smtp.host && form.smtp.fromAddress ? 'Set up' : 'Not set up yet'}</span>
+          </div>
+          <p className="hr-queue-meta">Fill in the account the app sends email from, then press <strong>Save</strong> and <strong>Send test email</strong> (it goes to your own address).</p>
+          <div className="hr-notif-row" style={{ marginBottom: 6 }}>
+            <button type="button" className="btn btn-outline btn-sm" onClick={() => setForm((f) => ({ ...f, smtp: { ...f.smtp, host: 'smtp.gmail.com', port: 587, secure: false } }))}>Use Gmail</button>
+            <button type="button" className="btn btn-outline btn-sm" onClick={() => setForm((f) => ({ ...f, smtp: { ...f.smtp, host: 'smtp.office365.com', port: 587, secure: false } }))}>Use Outlook / Microsoft 365</button>
+          </div>
+          <details className="hr-queue-meta">
+            <summary>How to set up Gmail (App password)</summary>
+            <ol style={{ margin: '6px 0 0', paddingLeft: 18 }}>
+              <li>Press <strong>Use Gmail</strong> above.</li>
+              <li>In your Google account, turn on <strong>2-Step Verification</strong>, then open <em>myaccount.google.com/apppasswords</em> and create an App password (16 letters).</li>
+              <li>Username and From address: your full Gmail address. Password: the 16-letter App password (not your normal password).</li>
+              <li>Leave <strong>Use TLS</strong> unticked for port 587 (tick it only for port 465).</li>
+            </ol>
+          </details>
           <div className="hr-onboard-grid">
             <div className="form-group">
               <label className="form-label" htmlFor="smtp-host">Host</label>

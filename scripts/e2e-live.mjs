@@ -88,6 +88,7 @@ async function openPage(port, url = 'about:blank') {
   await send('Runtime.enable'); await send('Page.enable'); await send('Network.enable');
   const page = {
     consoleMsgs,
+    send,
     async eval(expr) { const r = await send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }); if (r.result?.exceptionDetails) throw new Error(r.result.exceptionDetails.text + ' ' + (r.result.exceptionDetails.exception?.description || '')); return r.result?.result?.value; },
     async goto(u) { await send('Page.navigate', { url: u }); await sleep(300); await until('page ready', async () => (await page.eval('document.readyState')) === 'complete', 15000); },
     async login(user, u) {
@@ -220,6 +221,31 @@ try {
   check('phone: tapping a conversation shows only the conversation', await pb.eval(`!!document.querySelector('.hr-chat-layout.is-chat-open') && !!document.querySelector('.hr-chat-conversation').offsetParent && !document.querySelector('.hr-chat-threads').offsetParent`));
   await pb.eval(`document.querySelector('.hr-chat-back').click(); true`); await sleep(400);
   check('phone: the back arrow returns to the list', await pb.eval(`!document.querySelector('.hr-chat-layout.is-chat-open')`));
+
+  // --- phone chat like WhatsApp: a full-screen conversation, only the messages scroll, the message box stays pinned
+  for (let k = 0; k < 14; k++) await api(`/threads/${TID}/messages`, { method: 'POST', token: A.token, json: { text: `padding message ${k} - enough text to make the conversation longer than the screen` } });
+  await pb.goto(`${BASE}/hr/chat/${TID}`); await sleep(2200);
+  const phoneM = async () => JSON.parse(await pb.eval(`(() => { const de = document.scrollingElement; const msgs = document.querySelector('.hr-chat-messages'); const comp = document.querySelector('.hr-chat-composer'); const r = comp.getBoundingClientRect(); const nav = document.querySelector('.app-navbar'); return JSON.stringify({ docScroll: de.scrollHeight - de.clientHeight, composerVisible: r.bottom <= innerHeight + 1 && r.top >= 0, msgsScrollable: msgs.scrollHeight > msgs.clientHeight, atBottom: Math.abs(msgs.scrollTop + msgs.clientHeight - msgs.scrollHeight) < 6, navHidden: !nav || getComputedStyle(nav).display === 'none', banners: !!document.querySelector('.hr-notify-prompt') && getComputedStyle(document.querySelector('.hr-notify-prompt')).display !== 'none' }); })()`));
+  let pm = await phoneM();
+  check('phone: an open conversation does not scroll the page, and the message box is pinned in view', pm.docScroll === 0 && pm.composerVisible, JSON.stringify(pm));
+  check('phone: it opens at the newest message', pm.msgsScrollable && pm.atBottom);
+  check('phone: no app bar or banner sits over the conversation', pm.navHidden && !pm.banners);
+  await pb.eval(`document.querySelector('.hr-chat-messages').scrollTop = 0; document.querySelector('.hr-chat-messages').dispatchEvent(new Event('scroll')); true`);
+  await sleep(400);
+  await api(`/threads/${TID}/messages`, { method: 'POST', token: A.token, json: { text: 'arrived while B was reading older messages' } });
+  await sleep(1500);
+  check('phone: a new message while reading older ones does not yank the view; a "jump to latest" button appears', await pb.eval(`document.querySelector('.hr-chat-messages').scrollTop < 50 && !!document.querySelector('.hr-chat-jump')`));
+  await pb.eval(`document.querySelector('.hr-chat-jump').click(); true`);
+  await sleep(1200);
+  pm = await phoneM();
+  check('phone: tapping it goes to the newest message', pm.atBottom);
+  // keyboard: when the visible area shrinks (the keyboard opens) the person stays at the newest message and the box stays in view
+  await pb.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 480, deviceScaleFactor: 2, mobile: true });
+  await sleep(1000);
+  pm = await phoneM();
+  check('phone: when the screen gets shorter (keyboard) the message box stays in view and the newest message stays in view', pm.composerVisible && pm.atBottom, JSON.stringify(pm));
+  await pb.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 800, deviceScaleFactor: 2, mobile: true });
+  await sleep(600);
 
   // --- group chat: members get it live, an outsider's browser does not
   const D = await mk('Ops', 'Divya');
