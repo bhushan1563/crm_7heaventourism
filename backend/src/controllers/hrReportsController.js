@@ -27,6 +27,23 @@ const leaveSummary = async (userId) => {
   return Object.fromEntries(rows.map((r) => [r._id, r.count]));
 };
 
+/** Same shape as attendanceSummary/leaveSummary, but one aggregate query for the whole team instead of one per
+ * person - the team report used to run 2 queries per employee (N+1), which is what made the HR dashboard's load
+ * time grow with headcount. Returns a Map keyed by user id string. */
+const groupedByUser = async (Model, userIds, extraMatch = {}) => {
+  const rows = await Model.aggregate([
+    { $match: { user: { $in: userIds }, ...extraMatch } },
+    { $group: { _id: { user: '$user', status: '$status' }, count: { $sum: 1 } } }
+  ]);
+  const byUser = new Map();
+  for (const row of rows) {
+    const key = String(row._id.user);
+    if (!byUser.has(key)) byUser.set(key, {});
+    byUser.get(key)[row._id.status] = row.count;
+  }
+  return byUser;
+};
+
 /** Day-by-day status counts across the whole filtered team, e.g. [{ date: '2026-12-01', present: 4, absent: 1 }, ...] -
  * the one place a report shows a trend over time rather than just a single-range total. */
 const attendanceDailyTrend = async (userIds, from, to) => {
@@ -68,15 +85,18 @@ export const getTeamReport = async (req, res) => {
     const filter = { deleted: false, role: { $ne: 'SuperAdmin' } };
     if (req.query.department) filter.department = req.query.department;
     const employees = await UserModel.find(filter).select('firstName lastName email department employeeId avatar role hrStatus').populate('department', 'name');
+    const ids = employees.map((e) => e._id);
 
-    const rows = await Promise.all(
-      employees.map(async (employee) => ({
-        user: { _id: employee._id, firstName: employee.firstName, lastName: employee.lastName, email: employee.email, department: employee.department, employeeId: employee.employeeId, role: employee.role, hrStatus: employee.hrStatus },
-        attendance: await attendanceSummary(employee._id, from, to),
-        leave: await leaveSummary(employee._id)
-      }))
-    );
-    const dailyTrend = await attendanceDailyTrend(employees.map((e) => e._id), from, to);
+    const [attendanceByUser, leaveByUser, dailyTrend] = await Promise.all([
+      groupedByUser(AttendanceModel, ids, { date: { $gte: from, $lte: to } }),
+      groupedByUser(LeaveModel, ids),
+      attendanceDailyTrend(ids, from, to)
+    ]);
+    const rows = employees.map((employee) => ({
+      user: { _id: employee._id, firstName: employee.firstName, lastName: employee.lastName, email: employee.email, department: employee.department, employeeId: employee.employeeId, role: employee.role, hrStatus: employee.hrStatus },
+      attendance: attendanceByUser.get(String(employee._id)) || {},
+      leave: leaveByUser.get(String(employee._id)) || {}
+    }));
     res.json({ success: true, data: { from, to, rows, dailyTrend } });
   } catch (error) {
     res.status(200).json({ success: false, message: friendlyMessage(error, 'Failed to load the team report') });
