@@ -24,21 +24,6 @@
 
 .hr-page { display: flex; flex-direction: column; gap: 18px; }
 
-/* A touch of entrance motion so the dashboard reads as alive on load, not a static screenshot. */
-@keyframes hr-rise-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
-@media (prefers-reduced-motion: no-preference) {
-  .hr-page .hr-stat-card,
-  .hr-page > .hr-dash-grid > .glass-panel {
-    animation: hr-rise-in 0.35s ease both;
-  }
-  .hr-page .hr-stat-grid .hr-stat-card:nth-child(1) { animation-delay: 0.02s; }
-  .hr-page .hr-stat-grid .hr-stat-card:nth-child(2) { animation-delay: 0.06s; }
-  .hr-page .hr-stat-grid .hr-stat-card:nth-child(3) { animation-delay: 0.1s; }
-  .hr-page .hr-stat-grid .hr-stat-card:nth-child(4) { animation-delay: 0.14s; }
-  .hr-page .hr-stat-grid .hr-stat-card:nth-child(5) { animation-delay: 0.18s; }
-  .hr-page .hr-dash-grid + .hr-dash-grid > .glass-panel { animation-delay: 0.1s; }
-}
-
 /* The floating chat widget sits fixed at the viewport's bottom-right, outside .app-content - reserve room there so
    the last row of panels (and its links, e.g. "Upcoming"'s "View leave") never renders underneath it. */
 .hr-app-content { padding-bottom: 96px; }

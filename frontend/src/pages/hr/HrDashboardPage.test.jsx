@@ -1,7 +1,8 @@
 import React from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 
 vi.mock('../../services/hrService', () => ({
   default: {
@@ -102,5 +103,34 @@ describe('the HR dashboard', () => {
     show({ role: 'Admin', firstName: 'Admin' });
     expect(await screen.findByText('Office closed Friday')).toBeInTheDocument();
     expect(screen.queryByText('Nothing upcoming')).not.toBeInTheDocument();
+  });
+
+  it('shows a retry option instead of spinning forever when a transient failure hits an employee', async () => {
+    hrService.getMyAttendance.mockRejectedValueOnce(new Error('Network Error'));
+    hrService.getMyLeave.mockResolvedValue({ success: true, data: [] });
+    show({ employeeId: 'EMP-ABC123' });
+    expect(await screen.findByText('Could not load the HR dashboard')).toBeInTheDocument();
+
+    hrService.getMyAttendance.mockResolvedValue({ success: true, data: [] });
+    await userEvent.click(screen.getByRole('button', { name: /try again/i }));
+    await waitFor(() => expect(screen.queryByText('Could not load the HR dashboard')).not.toBeInTheDocument());
+    expect(await screen.findByText('EMP-ABC123')).toBeInTheDocument();
+  });
+
+  it('shows a retry option instead of spinning forever when a transient failure hits an Admin', async () => {
+    hrService.listEmployees.mockRejectedValueOnce(new Error('Network Error'));
+    hrService.getAttendanceReport.mockResolvedValue({ success: true, data: [] });
+    hrService.listAllTasks.mockResolvedValue({ success: true, data: [] });
+    hrService.listThreads.mockResolvedValue({ success: true, data: [] });
+    hrService.getLeaveForApproval.mockResolvedValue({ success: true, data: [] });
+    hrService.listAnnouncements.mockResolvedValue({ success: true, data: [] });
+    hrService.listPendingOnboarding.mockResolvedValue({ success: true, data: [] });
+    show({ role: 'Admin', firstName: 'Admin' });
+    expect(await screen.findByText('Could not load the HR dashboard')).toBeInTheDocument();
+
+    hrService.listEmployees.mockResolvedValue({ success: true, data: [] });
+    await userEvent.click(screen.getByRole('button', { name: /try again/i }));
+    await waitFor(() => expect(screen.queryByText('Could not load the HR dashboard')).not.toBeInTheDocument());
+    expect(await screen.findByText('Total Employees')).toBeInTheDocument();
   });
 });

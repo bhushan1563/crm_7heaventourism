@@ -52,12 +52,12 @@ describe('a new employee', () => {
     show();
     await screen.findByText(/Complete your HR onboarding/);
 
-    await userEvent.type(screen.getByLabelText('Aadhar Number'), '1234 5678 9012');
+    await userEvent.type(screen.getByLabelText('Aadhar Number'), '2345 6789 0124');
     await userEvent.type(screen.getByLabelText('PAN Number'), 'ABCDE1234F');
     await userEvent.type(screen.getByLabelText('Personal Email'), 'me@example.com');
     await userEvent.type(screen.getByLabelText('Mobile Number'), '9876543210');
     await userEvent.type(screen.getByLabelText("Parent's Mobile Number"), '9876500000');
-    await userEvent.type(screen.getByLabelText('Blood Group'), 'O+');
+    await userEvent.selectOptions(screen.getByLabelText('Blood Group'), 'O+');
     await userEvent.type(screen.getByLabelText('Current Address'), '123 Main Street');
 
     const file = new File(['x'], 'aadhar.jpg', { type: 'image/jpeg' });
@@ -69,8 +69,35 @@ describe('a new employee', () => {
 
     await userEvent.click(screen.getByRole('button', { name: /submit for verification/i }));
     await waitFor(() => expect(hrService.submitOnboarding).toHaveBeenCalled());
-    expect(hrService.submitOnboarding.mock.calls[0][0]).toMatchObject({ aadharNumber: '1234 5678 9012', aadharDocToken: 'tok-aadhar' });
+    expect(hrService.submitOnboarding.mock.calls[0][0]).toMatchObject({ aadharNumber: '234567890124', aadharDocToken: 'tok-aadhar' });
     expect(await screen.findByText(/Your details have been submitted/)).toBeInTheDocument();
+  });
+
+  it('only lets digits into the Aadhar Number field, capped at 12', async () => {
+    hrService.getMyOnboarding.mockResolvedValue({ success: true, data: onboarding() });
+    show();
+    await screen.findByText(/Complete your HR onboarding/);
+    const input = screen.getByLabelText('Aadhar Number');
+    await userEvent.type(input, 'ab23 45-67 89012345');
+    expect(input).toHaveValue('234567890123');
+  });
+
+  it('rejects an invalid Aadhar/PAN/mobile format without ever hitting the server', async () => {
+    hrService.getMyOnboarding.mockResolvedValue({ success: true, data: onboarding() });
+    show();
+    await screen.findByText(/Complete your HR onboarding/);
+
+    await userEvent.type(screen.getByLabelText('Aadhar Number'), '111122223333');
+    await userEvent.type(screen.getByLabelText('PAN Number'), 'ABCDE1234F');
+    await userEvent.type(screen.getByLabelText('Personal Email'), 'me@example.com');
+    await userEvent.type(screen.getByLabelText('Mobile Number'), '9876543210');
+    await userEvent.type(screen.getByLabelText("Parent's Mobile Number"), '9876500000');
+    await userEvent.selectOptions(screen.getByLabelText('Blood Group'), 'O+');
+    await userEvent.type(screen.getByLabelText('Current Address'), '123 Main Street');
+
+    await userEvent.click(screen.getByRole('button', { name: /submit for verification/i }));
+    expect(await screen.findByText(/cannot start with 0 or 1/)).toBeInTheDocument();
+    expect(hrService.submitOnboarding).not.toHaveBeenCalled();
   });
 });
 

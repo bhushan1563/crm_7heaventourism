@@ -6,18 +6,22 @@ import hrService from '../../services/hrService';
 import { getErrorMessage } from '../../services/api';
 import { mediaUrl, uploadPhoto } from '../../services/mediaService';
 import { photoProblem } from '../../utils/photos';
+import { digitsOnly, aadhaarProblem, panProblem, mobileProblem, bloodGroupProblem, emailProblem, bareMobile, BLOOD_GROUPS } from '../../utils/hrValidators';
 import PageLoader from '../../components/PageLoader';
 import HrDashboardPage from './HrDashboardPage';
 import '../../components/hr/hrShell.css';
 
+// Restricts what can even be typed (digitsOnly, upper-cased letters+digits, ...) and caps length to the real
+// format, so a person finds out "that's not a valid Aadhaar number" by simply not being able to type junk into
+// it, rather than only after submitting and getting a server error back.
 const FIELDS = [
-  ['aadharNumber', 'Aadhar Number'],
-  ['panNumber', 'PAN Number'],
-  ['personalEmail', 'Personal Email'],
-  ['mobile', 'Mobile Number'],
-  ['parentsMobile', "Parent's Mobile Number"],
-  ['bloodGroup', 'Blood Group'],
-  ['currentAddress', 'Current Address']
+  ['aadharNumber', 'Aadhar Number', { filter: digitsOnly, maxLength: 12, inputMode: 'numeric', problem: aadhaarProblem }],
+  ['panNumber', 'PAN Number', { filter: (v) => v.toUpperCase().replace(/[^A-Z0-9]/g, ''), maxLength: 10, problem: panProblem }],
+  ['personalEmail', 'Personal Email', { type: 'email', problem: emailProblem }],
+  ['mobile', 'Mobile Number', { filter: (v) => v.replace(/[^\d+]/g, ''), maxLength: 13, inputMode: 'tel', problem: (v) => mobileProblem(v, 'Mobile number') }],
+  ['parentsMobile', "Parent's Mobile Number", { filter: (v) => v.replace(/[^\d+]/g, ''), maxLength: 13, inputMode: 'tel', problem: (v) => mobileProblem(v, "Parent's mobile number") }],
+  ['bloodGroup', 'Blood Group', { type: 'select', problem: bloodGroupProblem }],
+  ['currentAddress', 'Current Address', { type: 'textarea', problem: (v) => (String(v || '').trim().length < 10 ? 'Please enter your full current address.' : null) }]
 ];
 
 // Optional - collected once here so the dashboard can surface birthdays and work anniversaries without anyone
@@ -92,6 +96,7 @@ const EmployeeOnboarding = () => {
   const [form, setForm] = useState(emptyForm());
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState({});
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -119,11 +124,29 @@ const EmployeeOnboarding = () => {
 
   useEffect(() => { load(); }, [load]);
 
-  const setField = (key, value) => setForm((f) => ({ ...f, [key]: value }));
+  const setField = (key, value, filter) => {
+    setForm((f) => ({ ...f, [key]: filter ? filter(value) : value }));
+    setFieldErrors((errs) => (errs[key] ? { ...errs, [key]: undefined } : errs));
+  };
 
   const submit = async (e) => {
     e.preventDefault();
     setFormError('');
+
+    const errors = {};
+    for (const [key, , cfg] of FIELDS) {
+      const problem = cfg.problem(form[key]);
+      if (problem) errors[key] = problem;
+    }
+    if (!errors.mobile && !errors.parentsMobile && bareMobile(form.mobile) === bareMobile(form.parentsMobile)) {
+      errors.parentsMobile = "Parent's mobile number must be different from your own.";
+    }
+    setFieldErrors(errors);
+    if (Object.keys(errors).length) {
+      setFormError('Please fix the highlighted fields before submitting.');
+      return;
+    }
+
     setSubmitting(true);
     try {
       const res = await hrService.submitOnboarding(form);
@@ -186,14 +209,28 @@ const EmployeeOnboarding = () => {
         <section className="glass-panel edit-section">
           <h3>Your details</h3>
           <div className="hr-onboard-grid">
-            {FIELDS.map(([key, label]) => (
+            {FIELDS.map(([key, label, cfg]) => (
               <div className="form-group" key={key}>
                 <label className="form-label" htmlFor={`hr-${key}`}>{label}</label>
-                {key === 'currentAddress' ? (
+                {cfg.type === 'textarea' ? (
                   <textarea id={`hr-${key}`} className="form-textarea" value={form[key]} onChange={(e) => setField(key, e.target.value)} />
+                ) : cfg.type === 'select' ? (
+                  <select id={`hr-${key}`} className="form-input" value={form[key]} onChange={(e) => setField(key, e.target.value)}>
+                    <option value="">Select…</option>
+                    {BLOOD_GROUPS.map((g) => <option key={g} value={g}>{g}</option>)}
+                  </select>
                 ) : (
-                  <input id={`hr-${key}`} className="form-input" value={form[key]} onChange={(e) => setField(key, e.target.value)} />
+                  <input
+                    id={`hr-${key}`}
+                    type={cfg.type || 'text'}
+                    className="form-input"
+                    inputMode={cfg.inputMode}
+                    maxLength={cfg.maxLength}
+                    value={form[key]}
+                    onChange={(e) => setField(key, e.target.value, cfg.filter)}
+                  />
                 )}
+                {fieldErrors[key] && <p className="field-error" role="alert">{fieldErrors[key]}</p>}
               </div>
             ))}
             {DATE_FIELDS.map(([key, label]) => (

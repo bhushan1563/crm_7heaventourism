@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Users,
@@ -12,9 +12,12 @@ import {
   CalendarCheck,
   UserCheck,
   ArrowRight,
-  Settings
+  Settings,
+  AlertCircle,
+  RefreshCw
 } from 'lucide-react';
 import hrService from '../../services/hrService';
+import { getErrorMessage } from '../../services/api';
 import { todayIso, addDays } from '../../utils/calendarGrid';
 import { formatLongDate } from '../../utils/dateHelper';
 import { timeAgo } from '../../utils/timeAgo';
@@ -66,6 +69,7 @@ const celebrationsWithin = (employees, days) => {
  * tiles, a live attendance donut + check-in list, recent activity, and quick links into the rest of HR Management. */
 const AdminDashboard = ({ me }) => {
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [employees, setEmployees] = useState([]);
   const [todayRecords, setTodayRecords] = useState([]);
   const [tasks, setTasks] = useState([]);
@@ -75,9 +79,10 @@ const AdminDashboard = ({ me }) => {
   const [announcements, setAnnouncements] = useState([]);
   const [trend, setTrend] = useState([]);
 
-  useEffect(() => {
-    let active = true;
-    (async () => {
+  const load = useCallback(async () => {
+    setLoading(true);
+    setLoadError('');
+    try {
       const today = todayIso();
       const [emp, report, taskList, threadList, leaves, onboarding, notices, teamReport] = await Promise.all([
         hrService.listEmployees(),
@@ -89,7 +94,6 @@ const AdminDashboard = ({ me }) => {
         hrService.listAnnouncements(),
         hrService.getTeamHrReport({ from: addDays(today, -6), to: today })
       ]);
-      if (!active) return;
       setEmployees(emp.success ? emp.data : []);
       setTodayRecords(report.success ? report.data : []);
       setTasks(taskList.success ? taskList.data : []);
@@ -98,12 +102,25 @@ const AdminDashboard = ({ me }) => {
       setPendingOnboarding(onboarding.success ? onboarding.data : []);
       setAnnouncements(notices.success ? notices.data : []);
       setTrend(teamReport?.success ? teamReport.data.dailyTrend || [] : []);
+    } catch (err) {
+      setLoadError(getErrorMessage(err, 'The dashboard could not be loaded.'));
+    } finally {
       setLoading(false);
-    })();
-    return () => { active = false; };
+    }
   }, []);
+  useEffect(() => { load(); }, [load]);
 
   if (loading) return <PageLoader label="Loading your HR dashboard…" />;
+  if (loadError) {
+    return (
+      <div className="hr-soon" role="alert">
+        <AlertCircle size={32} aria-hidden="true" />
+        <h3>Could not load the HR dashboard</h3>
+        <p>{loadError}</p>
+        <button type="button" className="btn btn-outline" onClick={load}><RefreshCw size={14} /> Try again</button>
+      </div>
+    );
+  }
 
   // Admins are never required to punch in (see the HR plan) - their accounts never get an attendance status, so
   // they are left out of the check-in list and the present/absent/on-leave counts entirely, not shown as "Absent".
@@ -373,20 +390,34 @@ const EmployeeDashboard = ({ me }) => {
   const [attendance, setAttendance] = useState([]);
   const [leaves, setLeaves] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
 
-  useEffect(() => {
-    let active = true;
-    (async () => {
+  const load = useCallback(async () => {
+    setLoading(true);
+    setLoadError('');
+    try {
       const [a, l] = await Promise.all([hrService.getMyAttendance(), hrService.getMyLeave()]);
-      if (!active) return;
       setAttendance(a.success ? a.data : []);
       setLeaves(l.success ? l.data : []);
+    } catch (err) {
+      setLoadError(getErrorMessage(err, 'The dashboard could not be loaded.'));
+    } finally {
       setLoading(false);
-    })();
-    return () => { active = false; };
+    }
   }, []);
+  useEffect(() => { load(); }, [load]);
 
   if (loading) return <PageLoader label="Loading your HR dashboard…" />;
+  if (loadError) {
+    return (
+      <div className="hr-soon" role="alert">
+        <AlertCircle size={32} aria-hidden="true" />
+        <h3>Could not load the HR dashboard</h3>
+        <p>{loadError}</p>
+        <button type="button" className="btn btn-outline" onClick={load}><RefreshCw size={14} /> Try again</button>
+      </div>
+    );
+  }
 
   const present = attendance.filter((a) => a.status === 'present').length;
   const halfDays = attendance.filter((a) => a.status === 'half_day').length;
