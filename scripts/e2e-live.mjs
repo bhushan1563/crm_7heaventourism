@@ -66,9 +66,13 @@ const TID = String(thread._id);
 // ---- Chrome via CDP
 let nextPort = 9400;
 const browsers = [];
+// Every browser gets its own temporary profile (hundreds of MB once it has run); remove them all when the script ends, however it ends.
+const profileDirs = [];
+process.on('exit', () => { for (const d of profileDirs) { try { fs.rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* still in use: the OS temp cleaner gets it */ } } });
 async function launch(width, height) {
   const port = nextPort++;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-chrome-'));
+  profileDirs.push(dir);
   const proc = spawn(CHROME, ['--headless=new', '--disable-gpu', '--no-sandbox', '--no-first-run', `--remote-debugging-port=${port}`, '--remote-allow-origins=*', `--user-data-dir=${dir}`, `--window-size=${width},${height}`, 'about:blank'], { stdio: 'ignore' });
   browsers.push(proc);
   await until('chrome up', async () => (await fetch(`http://127.0.0.1:${port}/json/version`)).ok, 15000);
@@ -246,6 +250,40 @@ try {
   check('phone: when the screen gets shorter (keyboard) the message box stays in view and the newest message stays in view', pm.composerVisible && pm.atBottom, JSON.stringify(pm));
   await pb.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 800, deviceScaleFactor: 2, mobile: true });
   await sleep(600);
+
+  // --- the small floating chat panel (bubble button on the HR pages): messages in a row must not merge into each other
+  for (const t of ['hii', 'hii', 'hii']) await api(`/threads/${TID}/messages`, { method: 'POST', token: A.token, json: { text: t } });
+  await pb.goto(`${BASE}/hr`); await sleep(2500);
+  await pb.eval(`document.querySelector('.hr-chat-widget-bubble').click(); true`); await sleep(700);
+  await pb.eval(`document.querySelector('.hr-chat-widget-thread-row').click(); true`); await sleep(1500);
+  const wgaps = JSON.parse(await pb.eval(`(() => { const bs = [...document.querySelectorAll('.hr-chat-widget-body .hr-chat-bubble')].map((e) => e.getBoundingClientRect()); return JSON.stringify(bs.slice(1).map((r, i) => Math.round(r.top - bs[i].bottom))); })()`));
+  check('the floating chat panel keeps a clear gap between messages in a row (they do not merge)', wgaps.length >= 3 && wgaps.every((g) => g >= 6), JSON.stringify(wgaps));
+
+  // --- the WhatsApp-style conversation menu on a phone: every option reachable, nothing cut off
+  await pb.goto(`${BASE}/hr/chat/${TID}`); await sleep(2200);
+  await pb.eval(`document.querySelector('[aria-label="Conversation options"]').click(); true`); await sleep(500);
+  const menu = JSON.parse(await pb.eval(`(() => { const m = document.querySelector('.hr-chat-menu'); const r = m.getBoundingClientRect(); const items = [...m.querySelectorAll('button')].map((b) => b.innerText.trim() || b.getAttribute('aria-label')); return JSON.stringify({ items, top: r.top, bottom: r.bottom, right: r.right, w: innerWidth, h: innerHeight }); })()`));
+  const wanted = ['Contact info', 'Search', 'Photos shared', 'Pin chat', 'Mute notifications', 'Export chat', 'Clear chat', 'Delete conversation'];
+  check('phone: the conversation menu offers info, search, photos, pin, mute, wallpaper, export, clear and delete', wanted.every((w) => menu.items.includes(w)) && menu.items.some((i) => /Wallpaper/.test(i)), menu.items.join(' | '));
+  check('phone: the menu fits on the screen', menu.top >= 0 && menu.bottom <= menu.h && menu.right <= menu.w, JSON.stringify({ top: menu.top, bottom: menu.bottom, right: menu.right }));
+  await pb.eval(`[...document.querySelectorAll('.hr-chat-menu button')].find((b) => b.innerText.trim() === 'Contact info').click(); true`); await sleep(600);
+  const info = JSON.parse(await pb.eval(`(() => { const i = document.querySelector('.hr-chat-info'); const r = i.getBoundingClientRect(); return JSON.stringify({ w: Math.round(r.width), iw: innerWidth, text: /photos shared/i.test(i.innerText) && /asha/i.test(i.innerText) }); })()`));
+  check('phone: Contact info opens full width with the person and the photos section', info.w === info.iw && info.text, JSON.stringify(info));
+  await pb.eval(`document.querySelector('[aria-label="Close info"]').click(); true`); await sleep(400);
+  await pb.eval(`document.querySelector('[aria-label="Conversation options"]').click(); true`); await sleep(400);
+  await pb.eval(`[...document.querySelectorAll('.hr-chat-menu button')].find((b) => b.innerText.trim() === 'Search').click(); true`); await sleep(400);
+  await pb.type('input[aria-label="Search in this conversation"]', 'padding message 3 ');
+  await sleep(700);
+  const found = await pb.eval(`document.querySelector('.hr-chat-search-count').innerText`);
+  check('phone: searching in the conversation finds the message and says how many', /1 of 1/.test(found), found);
+  check('phone: the found message is marked', await pb.eval(`!!document.querySelector('.hr-chat-bubble.is-current')`));
+  await pb.eval(`document.querySelector('[aria-label="Close search"]').click(); true`); await sleep(300);
+  await pb.eval(`document.querySelector('[aria-label="Conversation options"]').click(); true`); await sleep(400);
+  await pb.eval(`document.querySelector('[aria-label="Wallpaper: Sand"]').click(); true`); await sleep(300);
+  check('phone: the chosen wallpaper is applied', (await pb.eval(`getComputedStyle(document.querySelector('.hr-chat-messages')).backgroundColor`)) === 'rgb(239, 234, 226)');
+  await pb.eval(`[...document.querySelectorAll('.hr-chat-menu button')].find((b) => /Pin chat/.test(b.innerText)).click(); true`); await sleep(1200);
+  await pb.goto(`${BASE}/hr/chat`); await sleep(2000);
+  check('phone: a pinned chat shows its pin in the list', await pb.eval(`!!document.querySelector('.hr-chat-thread-row [aria-label="Pinned"]')`));
 
   // --- group chat: members get it live, an outsider's browser does not
   const D = await mk('Ops', 'Divya');

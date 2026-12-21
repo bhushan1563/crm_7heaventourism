@@ -13,7 +13,12 @@ const chatThreadSchema = new mongoose.Schema(
     // and reappears for anyone here the moment new activity happens (see sendMessage in chatController.js).
     hiddenFor: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
     // Per-person notification mute - messages still arrive and count as unread, they just never ping the bell/push.
-    mutedBy: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }]
+    mutedBy: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
+    // Per-person "pin to the top of my list".
+    pinnedBy: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
+    // Per-person "clear chat": this person no longer sees anything sent before `at`. It stays intact for everyone else
+    // (and for Admin audit); messages sent afterwards show up normally.
+    clearedAt: [{ _id: false, user: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }, at: { type: Date, default: Date.now } }]
   },
   { timestamps: true }
 );

@@ -7,12 +7,12 @@ import userEvent from '@testing-library/user-event';
 const h = vi.hoisted(() => ({ user: { _id: 'u1', firstName: 'Asha', lastName: 'Rao', role: 'Sales' }, token: 'tok', showToast: vi.fn(), handlers: {}, emit: vi.fn() }));
 vi.mock('../../context/AuthContext', () => ({ useAuth: () => ({ user: h.user, token: h.token }) }));
 vi.mock('../../context/ToastContext', () => ({ useToast: () => ({ showToast: h.showToast }) }));
-vi.mock('../../services/api', () => ({ getErrorMessage: (e, fallback) => e?.message || fallback, default: {} }));
+vi.mock('../../services/api', () => ({ getErrorMessage: (e, fallback) => e?.message || fallback, API_ORIGIN: '', default: {} }));
 vi.mock('../../services/socket', () => ({ getSocketState: () => ({ connected: true, transport: 'polling', error: '' }), getSocket: vi.fn(async () => ({ on: (n, f) => { h.handlers[n] = f; }, off: () => {}, emit: h.emit })) }));
 vi.mock('../../services/hrService', () => ({
   default: {
     listThreads: vi.fn(), listMessages: vi.fn(), sendMessage: vi.fn(), markThreadRead: vi.fn(), listChatPeople: vi.fn(), createThread: vi.fn(),
-    deleteMessage: vi.fn(), removeThread: vi.fn(), setThreadMuted: vi.fn(), updateThread: vi.fn()
+    deleteMessage: vi.fn(), removeThread: vi.fn(), setThreadMuted: vi.fn(), updateThread: vi.fn(), setThreadPinned: vi.fn(), clearThread: vi.fn()
   }
 }));
 
@@ -208,5 +208,123 @@ describe('unread badges on a conversation that is being read', () => {
     await waitFor(() => expect(hrService.markThreadRead).toHaveBeenCalledWith('t1'));
     await act(async () => { await new Promise((r) => setTimeout(r, 200)); });
     expect(document.querySelector('.hr-chat-thread-row .hr-bell-badge')).toBeNull(); // no "1" next to the conversation
+  });
+});
+
+describe('the WhatsApp-style conversation menu', () => {
+  const openMenu = async (t = thread, msgs = []) => {
+    hrService.listThreads.mockResolvedValue({ success: true, data: [t] });
+    hrService.listMessages.mockResolvedValue({ success: true, data: msgs });
+    show();
+    await screen.findAllByText(t.type === 'group' ? 'Ops team' : 'Raj Shah');
+    await userEvent.click(screen.getByRole('button', { name: /conversation options/i }));
+  };
+  const texts = (list) => list.map((text, i) => ({ ...message, _id: `s${i}`, text }));
+
+  it('offers the full set: info, search, photos, pin, mute, wallpaper, export, clear and delete', async () => {
+    await openMenu();
+    for (const name of [/contact info/i, /^search$/i, /photos shared/i, /pin chat/i, /mute notifications/i, /export chat/i, /clear chat/i, /delete conversation/i]) {
+      expect(screen.getByRole('button', { name })).toBeInTheDocument();
+    }
+    expect(screen.getByRole('group', { name: /chat wallpaper/i })).toBeInTheDocument();
+  });
+
+  it('pins and unpins a chat', async () => {
+    hrService.setThreadPinned.mockResolvedValue({ success: true, data: { pinned: true } });
+    await openMenu();
+    await userEvent.click(screen.getByRole('button', { name: /pin chat/i }));
+    await waitFor(() => expect(hrService.setThreadPinned).toHaveBeenCalledWith('t1', true));
+  });
+
+  it('shows the pin on a pinned conversation, and offers Unpin', async () => {
+    await openMenu({ ...thread, pinned: true });
+    expect(screen.getByRole('button', { name: /unpin chat/i })).toBeInTheDocument();
+    expect(screen.getAllByLabelText('Pinned').length).toBeGreaterThan(0);
+  });
+
+  it('clears the chat for the person only after they confirm', async () => {
+    hrService.clearThread.mockResolvedValue({ success: true });
+    await openMenu(thread, texts(['one', 'two']));
+    expect(await screen.findByText('one')).toBeInTheDocument();
+    window.confirm.mockReturnValueOnce(false);
+    await userEvent.click(screen.getByRole('button', { name: /clear chat/i }));
+    expect(hrService.clearThread).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: /conversation options/i }));
+    await userEvent.click(screen.getByRole('button', { name: /clear chat/i }));
+    await waitFor(() => expect(hrService.clearThread).toHaveBeenCalledWith('t1'));
+    await waitFor(() => expect(screen.queryByText('one')).not.toBeInTheDocument());
+  });
+
+  it('searches inside the conversation: counts the matches, steps through them, and marks them', async () => {
+    await openMenu(thread, texts(['book the hotel', 'lunch?', 'hotel is confirmed', 'thanks']));
+    await userEvent.click(screen.getByRole('button', { name: /^search$/i }));
+    await userEvent.type(screen.getByLabelText('Search in this conversation'), 'hotel');
+    expect(await screen.findByText('1 of 2')).toBeInTheDocument();
+    expect(document.querySelectorAll('.hr-chat-bubble.is-match')).toHaveLength(2);
+    expect(document.querySelectorAll('.hr-chat-bubble.is-current')).toHaveLength(1);
+    await userEvent.click(screen.getByRole('button', { name: /next result/i }));
+    expect(await screen.findByText('2 of 2')).toBeInTheDocument();
+    await userEvent.clear(screen.getByLabelText('Search in this conversation'));
+    await userEvent.type(screen.getByLabelText('Search in this conversation'), 'zzz');
+    expect(await screen.findByText('No results')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /close search/i }));
+    expect(screen.queryByLabelText('Search in this conversation')).not.toBeInTheDocument();
+  });
+
+  it('the header search icon opens the same search', async () => {
+    hrService.listThreads.mockResolvedValue({ success: true, data: [thread] });
+    hrService.listMessages.mockResolvedValue({ success: true, data: [] });
+    show();
+    await screen.findAllByText('Raj Shah');
+    await userEvent.click(screen.getByRole('button', { name: /search in conversation/i }));
+    expect(screen.getByLabelText('Search in this conversation')).toBeInTheDocument();
+  });
+
+  it('opens Contact info with the person and every photo shared; Group info lists the members', async () => {
+    const withPhotos = [{ ...message, _id: 'p1', text: '', attachments: [{ token: 'tok1', mime: 'image/jpeg' }, { token: 'tok2', mime: 'image/png' }] }];
+    await openMenu(thread, withPhotos);
+    await userEvent.click(screen.getByRole('button', { name: /contact info/i }));
+    const sheet = await screen.findByRole('dialog', { name: 'Contact info' });
+    expect(sheet).toHaveTextContent('Raj Shah');
+    expect(sheet).toHaveTextContent('Photos shared (2)');
+    expect(sheet.querySelectorAll('.hr-chat-info-photos a')).toHaveLength(2);
+    await userEvent.click(screen.getByRole('button', { name: /close info/i }));
+    expect(screen.queryByRole('dialog', { name: 'Contact info' })).not.toBeInTheDocument();
+    cleanup();
+
+    hrService.listThreads.mockResolvedValue({ success: true, data: [groupThread] });
+    hrService.listMessages.mockResolvedValue({ success: true, data: [] });
+    show();
+    await screen.findAllByText('Ops team');
+    await userEvent.click(screen.getByRole('button', { name: /conversation options/i }));
+    await userEvent.click(screen.getByRole('button', { name: /group info/i }));
+    const group = await screen.findByRole('dialog', { name: 'Group info' });
+    expect(group).toHaveTextContent('2 members');
+    expect(group).toHaveTextContent('Raj Shah');
+    expect(group).toHaveTextContent('(You)');
+    expect(screen.getByRole('button', { name: /rename group/i })).toBeInTheDocument();
+  });
+
+  it('changes the wallpaper and remembers it', async () => {
+    localStorage.removeItem('hr:chat-wallpaper');
+    await openMenu();
+    await userEvent.click(screen.getByRole('button', { name: 'Wallpaper: Mint' }));
+    expect(document.querySelector('.hr-chat-messages').getAttribute('data-wallpaper')).toBe('mint');
+    expect(localStorage.getItem('hr:chat-wallpaper')).toBe('mint');
+    localStorage.removeItem('hr:chat-wallpaper');
+  });
+
+  it('exports the loaded conversation as a text file', async () => {
+    const urls = [];
+    window.URL.createObjectURL = vi.fn((blob) => { urls.push(blob); return 'blob:chat'; });
+    window.URL.revokeObjectURL = vi.fn();
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    await openMenu(thread, texts(['first line', 'second line']));
+    await userEvent.click(screen.getByRole('button', { name: /export chat/i }));
+    expect(click).toHaveBeenCalled();
+    const text = await new Promise((resolve) => { const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.readAsText(urls[0]); });
+    expect(text).toContain('Chat: Raj Shah');
+    expect(text).toContain('first line');
+    expect(text).toContain('second line');
   });
 });

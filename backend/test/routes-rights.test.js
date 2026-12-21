@@ -70,6 +70,8 @@ const NO_RIGHTS_TAG = {
   'dailyTasks PATCH /:id/status': "guarded in the controller: the task's own assignee, or an Admin - not a role-based right (see dailyTaskController.js)",
   'chat DELETE /threads/:id/messages/:messageId': 'a person deletes their own chat message',
   'chat DELETE /threads/:id': 'a person removes a conversation from their own list, or leaves a group they belong to',
+  'chat PATCH /threads/:id/pin': 'a person pins or unpins a conversation on their own list',
+  'chat POST /threads/:id/clear': 'a person clears a conversation for themselves only',
   'chat PATCH /threads/:id/mute': 'a person mutes or unmutes their own notifications for a conversation they are in'
 };
 

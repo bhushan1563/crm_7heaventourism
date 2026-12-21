@@ -69,9 +69,13 @@ const TID = String(thread._id);
 // ---- Chrome via CDP
 let nextPort = 9400;
 const browsers = [];
+// Every browser gets its own temporary profile (hundreds of MB once it has run); remove them all when the script ends, however it ends.
+const profileDirs = [];
+process.on('exit', () => { for (const d of profileDirs) { try { fs.rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* still in use: the OS temp cleaner gets it */ } } });
 async function launch(width, height) {
   const port = nextPort++;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-chrome-'));
+  profileDirs.push(dir);
   const proc = spawn(CHROME, ['--headless=new', '--disable-gpu', '--no-sandbox', '--no-first-run', `--remote-debugging-port=${port}`, '--remote-allow-origins=*', `--user-data-dir=${dir}`, `--window-size=${width},${height}`, 'about:blank'], { stdio: 'ignore' });
   browsers.push(proc);
   await until('chrome up', async () => (await fetch(`http://127.0.0.1:${port}/json/version`)).ok, 15000);

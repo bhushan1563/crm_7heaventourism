@@ -230,3 +230,47 @@ test('a conversation whose last message is a photo previews as "Photo", not "No 
   const mine = (await api('/threads', { token: fresh.token })).body.data.find((t) => String(t._id) === String(thread._id));
   assert.equal(mine.lastMessagePreview, '📷 Photo');
 });
+
+test('pin chat: pinned conversations come first on the pinner\'s own list only', async () => {
+  const one = await app.makeUser('Sales', { hrStatus: 'verified' });
+  const two = await app.makeUser('Ops', { hrStatus: 'verified' });
+  const a = (await api('/threads', { method: 'POST', token: asha.token, json: { participantIds: [String(one.user._id)] } })).body.data;
+  const b = (await api('/threads', { method: 'POST', token: asha.token, json: { participantIds: [String(two.user._id)] } })).body.data;
+  await api(`/threads/${b._id}/messages`, { method: 'POST', token: asha.token, json: { text: 'newest' } }); // b is the most recent
+  const before = (await api('/threads', { token: asha.token })).body.data.map((t) => String(t._id));
+  assert.ok(before.indexOf(String(b._id)) < before.indexOf(String(a._id)), 'newest first normally');
+
+  assert.equal((await api(`/threads/${a._id}/pin`, { method: 'PATCH', token: asha.token, json: { pinned: true } })).body.data.pinned, true);
+  const pinnedList = (await api('/threads', { token: asha.token })).body.data;
+  assert.equal(String(pinnedList[0]._id), String(a._id), 'the pinned one is first');
+  assert.equal(pinnedList[0].pinned, true);
+  const theirs = (await api('/threads', { token: one.token })).body.data;
+  assert.equal(theirs.find((t) => String(t._id) === String(a._id)).pinned, false, 'a pin is private to the person who pinned');
+
+  await api(`/threads/${a._id}/pin`, { method: 'PATCH', token: asha.token, json: { pinned: false } });
+  const after = (await api('/threads', { token: asha.token })).body.data.map((t) => String(t._id));
+  assert.ok(after.indexOf(String(b._id)) < after.indexOf(String(a._id)));
+  const stranger = await app.makeUser('Ops', { hrStatus: 'verified' });
+  assert.equal((await api(`/threads/${a._id}/pin`, { method: 'PATCH', token: stranger.token, json: { pinned: true } })).body.success, false, 'only members');
+});
+
+test('clear chat hides the history from the person who cleared it only; new messages appear normally', async () => {
+  const x = await app.makeUser('Sales', { hrStatus: 'verified' });
+  const y = await app.makeUser('Ops', { hrStatus: 'verified' });
+  const t = (await api('/threads', { method: 'POST', token: x.token, json: { participantIds: [String(y.user._id)] } })).body.data;
+  for (const text of ['one', 'two', 'three']) await api(`/threads/${t._id}/messages`, { method: 'POST', token: x.token, json: { text } });
+  assert.equal((await api(`/threads/${t._id}/messages`, { token: y.token })).body.data.length, 3);
+  assert.equal((await api('/threads', { token: y.token })).body.data.find((u) => String(u._id) === String(t._id)).unreadCount, 3);
+
+  assert.equal((await api(`/threads/${t._id}/clear`, { method: 'POST', token: y.token })).body.success, true);
+  assert.equal((await api(`/threads/${t._id}/messages`, { token: y.token })).body.data.length, 0, 'cleared for y');
+  assert.equal((await api(`/threads/${t._id}/messages`, { token: x.token })).body.data.length, 3, 'x still has everything');
+  assert.equal((await api('/threads', { token: y.token })).body.data.find((u) => String(u._id) === String(t._id)).unreadCount, 0, 'nothing unread after clearing');
+
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  await api(`/threads/${t._id}/messages`, { method: 'POST', token: x.token, json: { text: 'four' } });
+  const now = (await api(`/threads/${t._id}/messages`, { token: y.token })).body.data;
+  assert.deepEqual(now.map((m) => m.text), ['four'], 'only messages after the clear show up');
+  const stranger = await app.makeUser('Ops', { hrStatus: 'verified' });
+  assert.equal((await api(`/threads/${t._id}/clear`, { method: 'POST', token: stranger.token })).body.success, false);
+});

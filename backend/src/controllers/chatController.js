@@ -49,6 +49,12 @@ const decryptMessage = (message, { forAdmin = false } = {}) => {
   };
 };
 
+/** When this person last cleared the conversation (messages before it are hidden from them), or null. */
+const clearedAtFor = (thread, userId) => {
+  const entry = (thread.clearedAt || []).find((c) => String(c.user) === String(userId));
+  return entry ? entry.at : null;
+};
+
 const threadSummary = async (thread, userId) => {
   const last = await ChatMessageModel.findOne({ thread: thread._id }).sort({ createdAt: -1 });
   return {
@@ -59,11 +65,13 @@ const threadSummary = async (thread, userId) => {
     lastMessageAt: thread.lastMessageAt,
     lastMessagePreview: last ? (last.deletedAt ? 'Message deleted.' : decryptText(last).slice(0, 80) || (last.attachments?.length ? '📷 Photo' : '')) : '',
     muted: (thread.mutedBy || []).some((id) => String(id) === String(userId)),
+    pinned: (thread.pinnedBy || []).some((id) => String(id) === String(userId)),
     unreadCount: await ChatMessageModel.countDocuments({
       thread: thread._id,
       sender: { $ne: userId },
       'readBy.user': { $ne: userId },
-      deletedAt: null
+      deletedAt: null,
+      ...(clearedAtFor(thread, userId) ? { createdAt: { $gt: clearedAtFor(thread, userId) } } : {})
     })
   };
 };
@@ -74,6 +82,8 @@ export const listThreads = async (req, res) => {
       .populate('participants', 'firstName lastName email avatar')
       .sort({ lastMessageAt: -1, createdAt: -1 });
     const data = await Promise.all(threads.map((t) => threadSummary(t, req.user._id)));
+    // Pinned conversations first (each person's own pins), otherwise newest activity first - like WhatsApp.
+    data.sort((a, b) => Number(b.pinned) - Number(a.pinned));
     res.json({ success: true, data });
   } catch (error) {
     fail(res, friendlyMessage(error, 'Failed to load your conversations'));
@@ -116,7 +126,9 @@ export const listMessages = async (req, res) => {
     if (!thread || !isParticipant(thread, req.user._id)) return fail(res, 'Conversation not found.');
 
     const before = req.query.before && /^\d+$/.test(req.query.before) ? new Date(Number(req.query.before)) : null;
-    const filter = { thread: thread._id, ...(before ? { createdAt: { $lt: before } } : {}) };
+    const cleared = clearedAtFor(thread, req.user._id);
+    const createdAt = { ...(before ? { $lt: before } : {}), ...(cleared ? { $gt: cleared } : {}) };
+    const filter = { thread: thread._id, ...(Object.keys(createdAt).length ? { createdAt } : {}) };
     const messages = await ChatMessageModel.find(filter).sort({ createdAt: -1 }).limit(MESSAGE_PAGE_SIZE);
     res.json({ success: true, data: messages.reverse().map(decryptMessage) });
   } catch (error) {
@@ -258,6 +270,39 @@ export const removeThreadForMe = async (req, res) => {
 
 /** Mutes/unmutes a conversation for the caller only - messages still arrive and still count unread, they just
  * never trigger the bell or a push notification. */
+/** Pins or unpins a conversation to the top of the caller's own list. */
+export const setThreadPinned = async (req, res) => {
+  try {
+    const thread = await ChatThreadModel.findById(req.params.id);
+    if (!thread || !isParticipant(thread, req.user._id)) return fail(res, 'Conversation not found.');
+    const pinned = Boolean(req.body.pinned);
+    const already = (thread.pinnedBy || []).some((id) => String(id) === String(req.user._id));
+    if (pinned && !already) thread.pinnedBy.push(req.user._id);
+    if (!pinned && already) thread.pinnedBy = thread.pinnedBy.filter((id) => String(id) !== String(req.user._id));
+    await thread.save();
+    res.json({ success: true, data: { pinned } });
+  } catch (error) {
+    fail(res, friendlyMessage(error, 'Failed to update the pin'));
+  }
+};
+
+/** "Clear chat": hides everything sent so far from the caller only. Others still see it; new messages appear normally. */
+export const clearThreadForMe = async (req, res) => {
+  try {
+    const thread = await ChatThreadModel.findById(req.params.id);
+    if (!thread || !isParticipant(thread, req.user._id)) return fail(res, 'Conversation not found.');
+    thread.clearedAt = (thread.clearedAt || []).filter((c) => String(c.user) !== String(req.user._id));
+    thread.clearedAt.push({ user: req.user._id, at: new Date() });
+    await thread.save();
+    // Whatever the bell was holding for this conversation is part of what was cleared.
+    await NotificationModel.deleteMany({ user: req.user._id, type: 'chat_message', link: `/hr/chat/${thread._id}` });
+    emitToUser(req.user._id, 'notification:removed', { link: `/hr/chat/${thread._id}` });
+    res.json({ success: true, message: 'Chat cleared.' });
+  } catch (error) {
+    fail(res, friendlyMessage(error, 'Failed to clear the chat'));
+  }
+};
+
 export const setThreadMuted = async (req, res) => {
   try {
     const thread = await ChatThreadModel.findById(req.params.id);

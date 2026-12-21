@@ -10,6 +10,8 @@ import {
   deleteMessage,
   removeThreadForMe,
   setThreadMuted,
+  setThreadPinned,
+  clearThreadForMe,
   updateThread,
   adminListThreads,
   adminListMessages,
@@ -30,6 +32,8 @@ router.patch('/threads/:id/read', checkRights('hr_chat', 'canRead'), markThreadR
 router.delete('/threads/:id/messages/:messageId', deleteMessage);
 router.delete('/threads/:id', removeThreadForMe);
 router.patch('/threads/:id/mute', setThreadMuted);
+router.patch('/threads/:id/pin', setThreadPinned);
+router.post('/threads/:id/clear', clearThreadForMe);
 // Renaming/managing a group one already belongs to needs only the right to use chat at all - see EXCEPTIONS.
 router.patch('/threads/:id', checkRights('hr_chat', 'canCreate'), updateThread);
 

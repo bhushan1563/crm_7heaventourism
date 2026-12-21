@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlertCircle, ArrowLeft, Bell, BellOff, ChevronDown, Edit2, ImagePlus, LogOut, MessageSquarePlus, MoreVertical,
+  AlertCircle, ArrowLeft, Bell, BellOff, ChevronDown, ChevronUp, Download, Eraser, Info, Pin, PinOff, Palette, Edit2, ImagePlus, LogOut, MessageSquarePlus, MoreVertical,
   Search, Send, Smile, Trash2, UserPlus, Users, X
 } from 'lucide-react';
 import { useParams } from 'react-router-dom';
@@ -18,6 +18,7 @@ import { API_ORIGIN } from '../../services/api';
 import PageLoader from '../../components/PageLoader';
 import Avatar from '../../components/hr/Avatar';
 import EmojiPicker from '../../components/hr/chat/EmojiPicker';
+import ChatInfoSheet from '../../components/hr/chat/ChatInfoSheet';
 import '../itineraries.css';
 import '../../components/hr/hrShell.css';
 
@@ -226,6 +227,15 @@ const AttachmentView = ({ attachment }) => {
   );
 };
 
+const WALLPAPER_KEY = 'hr:chat-wallpaper';
+const WALLPAPERS = [
+  { id: 'dots', label: 'Dots', color: '#eef1f6' },
+  { id: 'plain', label: 'Plain', color: '#ffffff' },
+  { id: 'sand', label: 'Sand', color: '#efeae2' },
+  { id: 'mint', label: 'Mint', color: '#dcf2e4' },
+  { id: 'night', label: 'Night', color: '#0b1220' }
+];
+
 /** 1:1 and group chat. Messages are decrypted server-side for the signed-in participant only; an Admin's audit
  * view (HR Settings) is a separate, explicitly-logged screen, not this one. */
 export const ChatPage = () => {
@@ -238,6 +248,11 @@ export const ChatPage = () => {
   const [activeId, setActiveId] = useState(null);
   // Phones show the conversation list OR one conversation (like a messaging app); this says which. Wider screens show both.
   const [chatOpen, setChatOpen] = useState(Boolean(routeThreadId));
+  const [wallpaper, setWallpaper] = useState(() => { try { return localStorage.getItem(WALLPAPER_KEY) || 'dots'; } catch { return 'dots'; } });
+  const [infoOpen, setInfoOpen] = useState(false);
+  const [searching, setSearching] = useState(false);
+  const [searchText, setSearchText] = useState('');
+  const [matchIdx, setMatchIdx] = useState(0);
   const [typingBy, setTypingBy] = useState({}); // threadId -> userId currently typing there
   const [messages, setMessages] = useState([]);
   const [text, setText] = useState('');
@@ -517,6 +532,43 @@ export const ChatPage = () => {
     else showToast(res.message || 'Could not update notifications for this chat.', 'error');
   };
 
+  const togglePin = async (thread) => {
+    setMenuOpen(false);
+    const res = await hrService.setThreadPinned(thread._id, !thread.pinned);
+    if (res.success) { applyThreadUpdate({ _id: thread._id, pinned: res.data.pinned }); loadThreads(); }
+    else showToast(res.message || 'Could not pin this chat.', 'error');
+  };
+
+  const clearChat = async (thread) => {
+    setMenuOpen(false);
+    if (!window.confirm('Clear this chat? The messages disappear for you only; the other people still have them.')) return;
+    const res = await hrService.clearThread(thread._id);
+    if (res.success) { setMessages([]); loadThreads(); showToast('Chat cleared.', 'success'); }
+    else showToast(res.message || 'Could not clear this chat.', 'error');
+  };
+
+  // Export: what is loaded in the conversation, as a plain text file the person can keep or send.
+  const exportChat = (thread) => {
+    setMenuOpen(false);
+    const lines = messages
+      .filter((m) => !m.deletedAt)
+      .map((m) => `[${new Date(m.createdAt).toLocaleString()}] ${m.senderName}: ${m.text || ''}${m.attachments?.length ? ` [${m.attachments.length} photo${m.attachments.length > 1 ? 's' : ''}]` : ''}`);
+    const blob = new Blob([`Chat: ${threadLabel(thread, user?._id)}\n\n${lines.join('\n')}\n`], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `Chat - ${threadLabel(thread, user?._id).replace(/[^\w .-]+/g, '')}.txt`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  };
+
+  const chooseWallpaper = (id) => {
+    setWallpaper(id);
+    try { localStorage.setItem(WALLPAPER_KEY, id); } catch { /* the choice just will not be remembered */ }
+  };
+
   const startRename = (thread) => {
     setRenameValue(threadLabel(thread, user?._id));
     setRenaming(true);
@@ -569,6 +621,21 @@ export const ChatPage = () => {
     }
     return list;
   }, [threads, tab, search, user]);
+
+  // Search inside the open conversation (over the messages loaded in it): which messages match, and scrolling to the current one.
+  const matchIds = useMemo(() => {
+    const q = searchText.trim().toLowerCase();
+    if (!searching || !q) return [];
+    return messages.filter((m) => !m.deletedAt && m.text && m.text.toLowerCase().includes(q)).map((m) => String(m._id));
+  }, [messages, searching, searchText]);
+  useEffect(() => { setMatchIdx(0); }, [searchText]);
+  useEffect(() => {
+    if (!matchIds.length) return;
+    const id = matchIds[Math.min(matchIdx, matchIds.length - 1)];
+    const el = msgsRef.current?.querySelector(`[data-mid="${id}"]`);
+    if (el) { stickRef.current = false; el.scrollIntoView?.({ block: 'center' }); }
+  }, [matchIds, matchIdx]);
+  useEffect(() => { setSearching(false); setSearchText(''); setInfoOpen(false); }, [activeId]);
 
   const activeThread = threads.find((t) => String(t._id) === String(activeId));
   const directCount = threads.filter((t) => t.type === 'direct').length;
@@ -635,9 +702,9 @@ export const ChatPage = () => {
                     className={`hr-chat-thread-row ${String(thread._id) === String(activeId) ? 'is-active' : ''}`}
                     onClick={() => { setActiveId(thread._id); setChatOpen(true); }}
                   >
-                    <Avatar {...threadAvatarProps(thread, user?._id)} size={isPhone ? 50 : 34} online={other ? online.has(String(other._id)) : undefined} />
+                    <Avatar {...threadAvatarProps(thread, user?._id)} size={isPhone ? 42 : 34} online={other ? online.has(String(other._id)) : undefined} />
                     <span className="hr-chat-thread-main">
-                      <span className="hr-chat-thread-name">{thread.type === 'group' && <Users size={12} />} {threadLabel(thread, user?._id)}</span>
+                      <span className="hr-chat-thread-name">{thread.type === 'group' && <Users size={12} />} {threadLabel(thread, user?._id)}{thread.pinned && <Pin size={11} aria-label="Pinned" style={{ marginLeft: 4, opacity: 0.6 }} />}</span>
                       <span className="hr-chat-thread-preview">{thread.lastMessagePreview || 'No messages yet'}</span>
                     </span>
                     <span className="hr-chat-thread-meta">
@@ -691,7 +758,7 @@ export const ChatPage = () => {
                       </span>
                     </span>
                   )}
-                  <button type="button" className="hr-chat-widget-icon-btn" aria-label="Search in conversation"><Search size={15} /></button>
+                  <button type="button" className="hr-chat-widget-icon-btn" aria-label="Search in conversation" aria-pressed={searching} onClick={() => setSearching((v) => !v)}><Search size={15} /></button>
                   <div className="profile-menu">
                     <button type="button" className="hr-chat-widget-icon-btn" aria-label="Conversation options" aria-expanded={menuOpen} onClick={() => setMenuOpen((v) => !v)}>
                       <MoreVertical size={16} />
@@ -699,11 +766,32 @@ export const ChatPage = () => {
                     {menuOpen && (
                       <>
                         <div style={{ position: 'fixed', inset: 0, zIndex: 59 }} onClick={() => setMenuOpen(false)} />
-                        <div className="profile-dropdown" style={{ width: 230 }}>
+                        <div className="profile-dropdown hr-chat-menu" style={{ width: 250 }}>
+                          <button type="button" className="profile-dropdown-item" onClick={() => { setMenuOpen(false); setInfoOpen(true); }}>
+                            <Info size={15} /> {activeThread.type === 'group' ? 'Group info' : 'Contact info'}
+                          </button>
+                          <button type="button" className="profile-dropdown-item" onClick={() => { setMenuOpen(false); setSearching(true); }}>
+                            <Search size={15} /> Search
+                          </button>
+                          <button type="button" className="profile-dropdown-item" onClick={() => { setMenuOpen(false); setInfoOpen(true); }}>
+                            <ImagePlus size={15} /> Photos shared
+                          </button>
+                          <button type="button" className="profile-dropdown-item" onClick={() => togglePin(activeThread)}>
+                            {activeThread.pinned ? <PinOff size={15} /> : <Pin size={15} />}
+                            {activeThread.pinned ? 'Unpin chat' : 'Pin chat'}
+                          </button>
                           <button type="button" className="profile-dropdown-item" onClick={() => toggleMute(activeThread)}>
                             {activeThread.muted ? <Bell size={15} /> : <BellOff size={15} />}
                             {activeThread.muted ? 'Unmute notifications' : 'Mute notifications'}
                           </button>
+                          <div className="hr-chat-menu-wallpaper" role="group" aria-label="Chat wallpaper">
+                            <span><Palette size={15} /> Wallpaper</span>
+                            <span className="hr-chat-swatches">
+                              {WALLPAPERS.map((w) => (
+                                <button type="button" key={w.id} className={`hr-chat-swatch${wallpaper === w.id ? ' is-active' : ''}`} style={{ background: w.color }} aria-label={`Wallpaper: ${w.label}`} aria-pressed={wallpaper === w.id} onClick={() => chooseWallpaper(w.id)} />
+                              ))}
+                            </span>
+                          </div>
                           {activeThread.type === 'group' && (
                             <>
                               <button type="button" className="profile-dropdown-item" onClick={() => startRename(activeThread)}>
@@ -715,6 +803,12 @@ export const ChatPage = () => {
                             </>
                           )}
                           <div className="profile-dropdown-sep" />
+                          <button type="button" className="profile-dropdown-item" onClick={() => exportChat(activeThread)}>
+                            <Download size={15} /> Export chat
+                          </button>
+                          <button type="button" className="profile-dropdown-item is-danger" onClick={() => clearChat(activeThread)}>
+                            <Eraser size={15} /> Clear chat
+                          </button>
                           <button type="button" className="profile-dropdown-item is-danger" onClick={() => leaveOrDeleteThread(activeThread)}>
                             <LogOut size={15} /> {activeThread.type === 'group' ? 'Leave group' : 'Delete conversation'}
                           </button>
@@ -723,6 +817,24 @@ export const ChatPage = () => {
                     )}
                   </div>
                 </div>
+                {searching && (
+                  <div className="hr-chat-searchbar" role="search">
+                    <Search size={15} aria-hidden="true" />
+                    <input
+                      autoFocus
+                      type="search"
+                      placeholder="Search in this conversation"
+                      aria-label="Search in this conversation"
+                      value={searchText}
+                      onChange={(e) => setSearchText(e.target.value)}
+                      onKeyDown={(e) => { if (e.key === 'Enter') setMatchIdx((i) => (matchIds.length ? (i + (e.shiftKey ? -1 : 1) + matchIds.length) % matchIds.length : 0)); if (e.key === 'Escape') { setSearching(false); setSearchText(''); } }}
+                    />
+                    <span className="hr-chat-search-count" aria-live="polite">{searchText.trim() ? (matchIds.length ? `${Math.min(matchIdx, matchIds.length - 1) + 1} of ${matchIds.length}` : 'No results') : ''}</span>
+                    <button type="button" className="hr-chat-widget-icon-btn" aria-label="Previous result" disabled={!matchIds.length} onClick={() => setMatchIdx((i) => (i - 1 + matchIds.length) % matchIds.length)}><ChevronUp size={16} /></button>
+                    <button type="button" className="hr-chat-widget-icon-btn" aria-label="Next result" disabled={!matchIds.length} onClick={() => setMatchIdx((i) => (i + 1) % matchIds.length)}><ChevronDown size={16} /></button>
+                    <button type="button" className="hr-chat-widget-icon-btn" aria-label="Close search" onClick={() => { setSearching(false); setSearchText(''); }}><X size={16} /></button>
+                  </div>
+                )}
                 {managingMembers ? (
                   <ManageMembers
                     thread={activeThread}
@@ -732,7 +844,7 @@ export const ChatPage = () => {
                 ) : (
                   <>
                     <div className={`hr-chat-messages-wrap is-${activeThread.type}`}>
-                    <div className="hr-chat-messages" ref={msgsRef} onScroll={onMessagesScroll} onLoadCapture={() => { if (stickRef.current) scrollToBottom(false); }}>
+                    <div className="hr-chat-messages" data-wallpaper={wallpaper} ref={msgsRef} onScroll={onMessagesScroll} onLoadCapture={() => { if (stickRef.current) scrollToBottom(false); }}>
                       {messages.map((m, idx) => {
                         const senderId = String(m.sender?._id || m.sender);
                         const mine = senderId === String(user?._id);
@@ -746,9 +858,9 @@ export const ChatPage = () => {
                         return (
                           <React.Fragment key={m._id}>
                             {showSep && <DateSeparator dateKey={dateKey} />}
-                            <div className={`hr-chat-bubble-row ${mine ? 'is-mine' : ''}${cont ? ' is-cont' : ''}`}>
+                            <div className={`hr-chat-bubble-row ${mine ? 'is-mine' : ''}${cont ? ' is-cont' : ''}`} data-mid={m._id}>
                               {!mine && (cont ? <span className="hr-chat-avatar-gap" /> : <Avatar firstName={m.senderName?.split(' ')[0]} lastName={m.senderName?.split(' ')[1]} avatar={senderUser?.avatar} size={26} online={online.has(String(senderUser?._id))} />)}
-                              <div className={`hr-chat-bubble ${mine ? 'is-mine' : ''}`}>
+                              <div className={`hr-chat-bubble ${mine ? 'is-mine' : ''}${matchIds.includes(String(m._id)) ? ' is-match' : ''}${matchIds[Math.min(matchIdx, matchIds.length - 1)] === String(m._id) ? ' is-current' : ''}`}>
                                 {!mine && !cont && activeThread.type === 'group' && <span className="hr-chat-bubble-sender">{m.senderName}</span>}
                                 {m.deletedAt ? (
                                   <span className="hr-chat-bubble-text hr-chat-bubble-deleted">Message deleted.</span>
@@ -803,6 +915,20 @@ export const ChatPage = () => {
                     <input className="form-input" placeholder="Write a message…" value={text} onChange={(e) => onType(e.target.value)} />
                     <button type="submit" className="hr-chat-send-btn" disabled={!text.trim()} aria-label="Send message"><Send size={16} /></button>
                   </form>
+                )}
+                {infoOpen && (
+                  <ChatInfoSheet
+                    thread={activeThread}
+                    title={threadLabel(activeThread, user?._id)}
+                    subtitle={activeThread.type === 'group' ? `${activeThread.participants.length} members` : (headOther?.email || '')}
+                    avatarProps={threadAvatarProps(activeThread, user?._id)}
+                    meId={user?._id}
+                    online={online}
+                    photos={messages.flatMap((m) => (m.deletedAt ? [] : (m.attachments || []).filter((a) => a.mime?.startsWith('image/')).map((a) => a.token))).reverse()}
+                    onClose={() => setInfoOpen(false)}
+                    onRename={() => { setInfoOpen(false); startRename(activeThread); }}
+                    onManageMembers={() => { setInfoOpen(false); setManagingMembers(true); }}
+                  />
                 )}
               </>
             )}
