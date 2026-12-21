@@ -141,12 +141,12 @@ jobs:
           # Fetch the server's real host keys and keep only the one whose fingerprint is the trusted one. ssh then connects
           # with strict checking against exactly that key, so the key and the commands can only ever go to YOUR server.
           # Retried: one network blip or a busy/rebooting server should not fail the whole deploy.
-          # Spread over about 5 minutes (not 75 seconds): a temporary block of this runner's address by a security tool on the server
-          # (fail2ban, a hosting firewall) usually lifts within minutes, and hammering it faster only extends it.
-          for attempt in 1 2 3 4 5 6 7 8; do
+          # Four tries, 20 seconds apart. If the port is still closed from this GitHub machine, waiting longer does not help (it stayed
+          # closed for 5 minutes in a test); re-running the job gets a different machine, so failing fast is better.
+          for attempt in 1 2 3 4; do
             ssh-keyscan -T 15 -p "$port" "$host" > "$HOME/scanned_hosts" 2> /dev/null || true
             [ -s "$HOME/scanned_hosts" ] && break
-            [ "$attempt" -lt 8 ] && { echo "No SSH host key from the server yet (attempt $attempt of 8); retrying in 45s..."; sleep 45; }
+            [ "$attempt" -lt 4 ] && { echo "No SSH host key from the server yet (attempt $attempt of 4); retrying in 20s..."; sleep 20; }
           done
           if [ ! -s "$HOME/scanned_hosts" ]; then
             # Say WHY, so it is clear whether the address, the firewall or sshd is at fault.
@@ -161,7 +161,7 @@ jobs:
                 echo "::error title=Port $port is open but SSH did not answer::sshd is not responding properly; restart it on the server (systemctl restart ssh)."
               fi
             fi
-            echo "::error::The server did not give out an SSH host key on port $port after 8 attempts over about 5 minutes. Check DEPLOY_HOST (the server's address), that SSH is reachable from the internet (hosting firewall), and DEPLOY_PORT if SSH is not on port 22."
+            echo "::error::The server did not give out an SSH host key on port $port after 4 attempts. Check DEPLOY_HOST (the server's address), that SSH is reachable from the internet (hosting firewall), and DEPLOY_PORT if SSH is not on port 22."
             exit 1
           fi
           : > ~/.ssh/known_hosts
