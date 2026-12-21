@@ -1,10 +1,12 @@
 import React from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 
 const h = vi.hoisted(() => ({ user: { _id: 'u1', firstName: 'Asha', lastName: 'Rao', role: 'Sales' } }));
-vi.mock('../../context/AuthContext', () => ({ useAuth: () => ({ user: h.user }) }));
+vi.mock('../../context/AuthContext', () => ({ useAuth: () => ({ user: h.user, token: 't' }) }));
+vi.mock('../../services/socket', () => ({ getSocket: async () => null }));
+vi.mock('../../services/hrService', () => ({ default: { listPendingOnboarding: vi.fn(async () => ({ success: true, data: [{ _id: 'a' }, { _id: 'b' }] })) } }));
 
 import HrSidebar from './HrSidebar';
 
@@ -20,6 +22,7 @@ describe('a Sales account', () => {
     expect(screen.queryByText('Settings')).not.toBeInTheDocument();
     expect(screen.getByText('Attendance')).toBeInTheDocument();
     expect(screen.getByText('Payroll & Salary')).toBeInTheDocument();
+    expect(screen.queryByText('Onboarding')).not.toBeInTheDocument();
   });
 });
 
@@ -30,5 +33,12 @@ describe('an Admin', () => {
     expect(screen.getByText('Employee Management')).toBeInTheDocument();
     expect(screen.getByText('Settings')).toBeInTheDocument();
     expect(screen.getByText('Chat Audit')).toBeInTheDocument();
+  });
+
+  it('has an Onboarding entry that shows how many people are waiting to be verified', async () => {
+    h.user = { _id: 'admin1', firstName: 'Admin', lastName: 'User', role: 'Admin' };
+    show();
+    expect(screen.getByText('Onboarding').closest('a')).toHaveAttribute('href', '/hr/onboarding');
+    await waitFor(() => expect(screen.getByLabelText('2 waiting')).toBeInTheDocument());
   });
 });

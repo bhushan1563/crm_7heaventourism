@@ -12,9 +12,11 @@ import {
   MessageSquare,
   Settings as SettingsIcon,
   ShieldCheck,
+  UserCheck,
   X
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { usePendingOnboardingCount } from '../../hooks/usePendingOnboarding';
 import logo from '../../assets/logo.webp';
 
 /** The HR Management shell's own navigation - a second, parallel sidebar, separate from the main CRM's. */
@@ -22,11 +24,13 @@ export const HrSidebar = ({ isCollapsed, isMobile = false, isOpen = false, onClo
   const location = useLocation();
   const { user } = useAuth();
   const isAdmin = user?.role === 'Admin' || user?.role === 'SuperAdmin';
+  const pendingOnboarding = usePendingOnboardingCount(isAdmin);
 
   // Employee Management and Settings reject anyone but an Admin outright (see their own isAdmin checks) - so a
   // Sales/Ops/Viewer account never even sees an entry point it would just bounce off of.
   const items = [
     { to: '/hr', label: 'Dashboard', icon: LayoutDashboard, end: true },
+    ...(isAdmin ? [{ to: '/hr/onboarding', label: 'Onboarding', icon: UserCheck, badge: pendingOnboarding }] : []),
     { to: '/hr/attendance', label: 'Attendance', icon: Clock },
     { to: '/hr/leave', label: 'Leave Management', icon: CalendarCheck },
     { to: '/hr/tasks', label: 'Daily Tasks', icon: ListChecks },
@@ -80,6 +84,9 @@ export const HrSidebar = ({ isCollapsed, isMobile = false, isOpen = false, onClo
             >
               <Icon size={18} className="sidebar-icon" />
               <span className="sidebar-label">{item.label}</span>
+              {item.badge > 0 && (
+                <span className="sidebar-count-badge" aria-label={`${item.badge} waiting`}>{item.badge > 99 ? '99+' : item.badge}</span>
+              )}
             </NavLink>
           );
         })}

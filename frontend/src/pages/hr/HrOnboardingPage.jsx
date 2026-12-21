@@ -8,6 +8,8 @@ import { mediaUrl, uploadPhoto } from '../../services/mediaService';
 import { photoProblem } from '../../utils/photos';
 import { digitsOnly, aadhaarProblem, panProblem, mobileProblem, bloodGroupProblem, emailProblem, bareMobile, BLOOD_GROUPS } from '../../utils/hrValidators';
 import PageLoader from '../../components/PageLoader';
+import { timeAgo } from '../../utils/timeAgo';
+import { ONBOARDING_CHANGED, useOnboardingChanges } from '../../hooks/usePendingOnboarding';
 import HrDashboardPage from './HrDashboardPage';
 import '../itineraries.css';
 import '../../components/hr/hrShell.css';
@@ -264,6 +266,13 @@ const EmployeeOnboarding = () => {
   );
 };
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** A submission from the last 24 hours is flagged "New" so an Admin can spot what arrived since they last looked. */
+const isNew = (row) => {
+  const at = row.hrProfile?.submittedAt ? new Date(row.hrProfile.submittedAt).getTime() : 0;
+  return at > 0 && Date.now() - at < DAY_MS;
+};
+
 export const AdminQueue = () => {
   const { showToast } = useToast();
   const [rows, setRows] = useState([]);
@@ -274,22 +283,31 @@ export const AdminQueue = () => {
   const [chosenDept, setChosenDept] = useState({});
   const [deciding, setDeciding] = useState('');
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setLoadError('');
+  const load = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) { setLoading(true); setLoadError(''); }
     try {
       const [pending, depts] = await Promise.all([hrService.listPendingOnboarding(), hrService.listDepartments()]);
       if (pending.success) setRows(pending.data);
-      else setLoadError(pending.message || 'The pending verification queue could not be loaded.');
+      else if (!silent) setLoadError(pending.message || 'The pending verification queue could not be loaded.');
       if (depts.success) setDepartments(depts.data);
     } catch (err) {
-      setLoadError(getErrorMessage(err, 'The pending verification queue could not be loaded.'));
+      if (!silent) setLoadError(getErrorMessage(err, 'The pending verification queue could not be loaded.'));
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, []);
 
   useEffect(() => { load(); }, [load]);
+
+  // A new submission arrives while this page is open: it appears at once, without a loading flash. The same
+  // background refresh covers a phone that missed the live event, whenever the tab becomes visible again.
+  const refreshQuietly = useCallback(() => { load({ silent: true }); }, [load]);
+  useOnboardingChanges(refreshQuietly);
+  useEffect(() => {
+    const onVisible = () => { if (document.visibilityState === 'visible') refreshQuietly(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [refreshQuietly]);
 
   const decide = async (row, decision) => {
     setDeciding(row._id);
@@ -302,6 +320,7 @@ export const AdminQueue = () => {
       if (res.success) {
         showToast(res.message || 'Saved.', 'success');
         setRows((list) => list.filter((r) => r._id !== row._id));
+        window.dispatchEvent(new Event(ONBOARDING_CHANGED));
       } else {
         showToast(res.message || 'Could not record the decision.', 'error');
       }
@@ -331,6 +350,10 @@ export const AdminQueue = () => {
           <h2 className="page-title">HR Onboarding - pending verification</h2>
           <p className="page-subtitle">New employees who have submitted their details and documents, waiting for you to verify them.</p>
         </div>
+        <div className="page-actions">
+          <span className={`hr-status-chip ${rows.length ? 'is-pending' : 'is-verified'}`}>{rows.length} waiting</span>
+          <button type="button" className="btn btn-outline btn-sm" onClick={() => load({ silent: true })}><RefreshCw size={14} /> Refresh</button>
+        </div>
       </div>
 
       {rows.length === 0 ? (
@@ -344,7 +367,11 @@ export const AdminQueue = () => {
           {rows.map((row) => (
             <div className="hr-queue-row" key={row._id}>
               <div className="hr-queue-info">
-                <span className="hr-queue-name">{row.firstName} {row.lastName} <span className="hr-queue-meta">({row.role})</span></span>
+                <span className="hr-queue-name">
+                  {row.firstName} {row.lastName} <span className="hr-queue-meta">({row.role})</span>
+                  {isNew(row) && <span className="hr-new-chip">New</span>}
+                </span>
+                {row.hrProfile?.submittedAt && <span className="hr-queue-meta">Submitted {timeAgo(row.hrProfile.submittedAt)}</span>}
                 <span className="hr-queue-meta">{row.email}</span>
                 <span className="hr-queue-meta">Aadhar: {row.hrProfile?.aadharNumber} · PAN: {row.hrProfile?.panNumber}</span>
                 <span className="hr-queue-meta">Mobile: {row.hrProfile?.mobile} · Parent's: {row.hrProfile?.parentsMobile} · Blood group: {row.hrProfile?.bloodGroup}</span>

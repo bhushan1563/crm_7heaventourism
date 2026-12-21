@@ -4,7 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
-const h = vi.hoisted(() => ({ showToast: vi.fn() }));
+const h = vi.hoisted(() => ({ showToast: vi.fn(), socket: { on: vi.fn(), off: vi.fn() } }));
+vi.mock('../../context/AuthContext', () => ({ useAuth: () => ({ token: 't', user: { role: 'Admin' } }) }));
+vi.mock('../../services/socket', () => ({ getSocket: async () => h.socket }));
 vi.mock('../../context/ToastContext', () => ({ useToast: () => ({ showToast: h.showToast }) }));
 vi.mock('../../services/api', () => ({ getErrorMessage: (e, fallback) => e?.message || fallback, default: {} }));
 vi.mock('../../services/hrService', () => ({
@@ -20,6 +22,8 @@ const show = () => render(<MemoryRouter><AdminOnboardingQueuePage /></MemoryRout
 beforeEach(() => {
   for (const fn of Object.values(hrService)) fn.mockReset();
   h.showToast.mockReset();
+  h.socket.on.mockReset();
+  h.socket.off.mockReset();
 });
 afterEach(cleanup);
 
@@ -44,6 +48,8 @@ describe('the pending onboarding verification queue', () => {
     hrService.decideOnboarding.mockResolvedValue({ success: true, message: 'Onboarding verified.' });
     show();
     await screen.findByText(/Asha Rao/);
+    // once she is approved the server no longer lists her, and the queue re-reads it
+    hrService.listPendingOnboarding.mockResolvedValue({ success: true, data: [] });
     await userEvent.selectOptions(screen.getByRole('combobox', { name: /department for asha rao/i }), 'd1');
     await userEvent.click(screen.getByRole('button', { name: /approve/i }));
     await waitFor(() => expect(hrService.decideOnboarding).toHaveBeenCalledWith('e1', expect.objectContaining({ decision: 'approved', departmentId: 'd1' })));
@@ -69,5 +75,32 @@ describe('the pending onboarding verification queue', () => {
     hrService.listDepartments.mockResolvedValue({ success: true, data: [] });
     show();
     expect(await screen.findByText(/Nothing to verify right now/)).toBeInTheDocument();
+  });
+});
+
+describe('live updates', () => {
+  const row = (over = {}) => ({ _id: 'e1', firstName: 'Asha', lastName: 'Rao', email: 'a@x.com', role: 'Sales', hrProfile: { submittedAt: new Date().toISOString() }, ...over });
+
+  it('flags a fresh submission as New and shows how many are waiting', async () => {
+    hrService.listPendingOnboarding.mockResolvedValue({ success: true, data: [row(), row({ _id: 'e2', firstName: 'Old', hrProfile: { submittedAt: '2020-01-01T00:00:00Z' } })] });
+    hrService.listDepartments.mockResolvedValue({ success: true, data: [] });
+    show();
+    expect(await screen.findByText('2 waiting')).toBeInTheDocument();
+    expect(screen.getAllByText('New')).toHaveLength(1);
+  });
+
+  it('adds a newly submitted person when an onboarding notification arrives, without a loading screen', async () => {
+    hrService.listPendingOnboarding.mockResolvedValueOnce({ success: true, data: [] });
+    hrService.listDepartments.mockResolvedValue({ success: true, data: [] });
+    show();
+    expect(await screen.findByText('Nothing to verify right now')).toBeInTheDocument();
+    await waitFor(() => expect(h.socket.on).toHaveBeenCalledWith('notification', expect.any(Function)));
+    const onNotification = h.socket.on.mock.calls.find(([name]) => name === 'notification')[1];
+
+    hrService.listPendingOnboarding.mockResolvedValue({ success: true, data: [row({ firstName: 'Newbie' })] });
+    onNotification({ type: 'chat_message' }); // unrelated events do not reload anything
+    expect(hrService.listPendingOnboarding).toHaveBeenCalledTimes(1);
+    onNotification({ type: 'onboarding_submitted' });
+    expect(await screen.findByText(/Newbie Rao/)).toBeInTheDocument();
   });
 });

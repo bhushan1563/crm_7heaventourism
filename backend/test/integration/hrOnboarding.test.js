@@ -106,6 +106,28 @@ test('an Admin rejects it, with a reason, and the employee can then be resubmitt
   assert.equal(employee.user.employeeId, '', 'not assigned on rejection');
 });
 
+// Notifications are created fire-and-forget after the response, so give them a moment to land.
+const notificationsFor = async (who, type) => {
+  for (let i = 0; i < 20; i++) {
+    const list = (await app.call('/api/hr/notifications', { token: who.token })).body.data.notifications.filter((n) => n.type === type);
+    if (list.length) return list;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  return [];
+};
+
+test('a submission notifies the Admins (linking to the queue) and a decision notifies the employee', async () => {
+  const toAdmin = await notificationsFor(admin, 'onboarding_submitted');
+  assert.ok(toAdmin.length >= 1, 'the Admin was told about the new submission');
+  assert.equal(toAdmin[0].link, '/hr/onboarding');
+  assert.equal((await notificationsFor(employee, 'onboarding_submitted')).length, 0, 'the submitter is not told about their own submission');
+
+  const toEmployee = await notificationsFor(employee, 'onboarding_decided');
+  assert.ok(toEmployee.length >= 1, 'the employee was told about the rejection');
+  assert.match(toEmployee[0].title, /rejected/);
+  assert.match(toEmployee[0].body, /blurry/);
+});
+
 test('resubmitting after rejection, then an Admin approves it and assigns an employee ID and department', async () => {
   const aadhar = (await upload(employee.token)).body.data.token;
   const pan = (await upload(employee.token)).body.data.token;

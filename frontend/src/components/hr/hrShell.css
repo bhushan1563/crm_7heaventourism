@@ -118,6 +118,17 @@
 .hr-queue-meta { font-size: 0.8rem; color: var(--text-secondary); }
 .hr-queue-docs { display: flex; flex-wrap: wrap; gap: 8px; }
 .hr-queue-docs a { font-size: 0.78rem; }
+.hr-new-chip {
+  margin-left: 8px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--chip-blue-bg, #dbeafe);
+  color: var(--chip-blue-fg, #1d4ed8);
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
 .hr-queue-actions { display: flex; flex-direction: column; justify-content: center; gap: 8px; flex: 0 0 220px; }
 .hr-queue-actions-row { display: flex; gap: 8px; }
 .hr-queue-actions-row .btn { flex: 1 1 0; justify-content: center; }

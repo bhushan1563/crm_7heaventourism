@@ -1,6 +1,7 @@
 import UserModel from '../models/User.js';
 import MediaModel from '../models/Media.js';
 import { friendlyMessage } from '../utils/errors.js';
+import { notifyUser, notifyUsers } from '../utils/notify.js';
 import { isValidEmail } from '../utils/security.js';
 import { aadhaarProblem, panProblem, mobileProblem, bloodGroupProblem, bareMobile } from '../utils/hrValidators.js';
 
@@ -67,6 +68,20 @@ export const submitOnboarding = async (req, res) => {
     user.hrStatus = 'pending_verification';
     await user.save();
 
+    // Tell every Admin there is something to verify (bell + live socket + phone push). Fire-and-forget: a failed
+    // notification must never fail the person's submission.
+    UserModel.find({ role: { $in: ['Admin', 'SuperAdmin'] }, deleted: false, active: true, _id: { $ne: user._id } })
+      .distinct('_id')
+      .then((ids) =>
+        notifyUsers(ids, {
+          type: 'onboarding_submitted',
+          title: 'New HR onboarding to verify',
+          body: `${`${user.firstName || ''} ${user.lastName || ''}`.trim() || user.email} submitted their details and documents.`,
+          link: '/hr/onboarding'
+        })
+      )
+      .catch(() => {});
+
     res.json({ success: true, message: 'Submitted. An administrator will verify your details shortly.', data: present(user) });
   } catch (error) {
     fail(res, friendlyMessage(error, 'Failed to submit your HR onboarding details'));
@@ -111,6 +126,14 @@ export const decideOnboarding = async (req, res) => {
     }
 
     await user.save();
+
+    notifyUser(user._id, {
+      type: 'onboarding_decided',
+      title: decision === 'approved' ? 'Your HR onboarding is verified' : 'Your HR onboarding was rejected',
+      body: decision === 'approved' ? 'You can now use HR Management.' : user.hrProfile.rejectionReason,
+      link: '/hr'
+    }).catch(() => {});
+
     res.json({ success: true, message: decision === 'approved' ? 'Onboarding verified.' : 'Onboarding rejected.', data: present(user) });
   } catch (error) {
     fail(res, friendlyMessage(error, 'Failed to record the verification decision'));
