@@ -73,7 +73,7 @@ const EmployeeFlyout = ({ row, departments, onSave, onClose }) => (
         <dt>Department</dt>
         <dd>
           <select className="form-select" value={row.department?._id || ''} aria-label={`Department for ${row.firstName} ${row.lastName}`} onChange={(e) => onSave(row, { department: e.target.value })}>
-            <option value="">—</option>
+            <option value="">{departments.length ? '—' : 'No departments yet - add them in HR Settings'}</option>
             {departments.map((d) => <option key={d._id} value={d._id}>{d.name}</option>)}
           </select>
         </dd>
@@ -256,7 +256,7 @@ export const EmployeeManagementPage = () => {
                         <td>{HR_STATUS_LABEL[row.hrStatus]}</td>
                         <td>
                           <select className="form-select" value={row.department?._id || ''} aria-label={`Department for ${row.firstName} ${row.lastName}`} onChange={(e) => save(row, { department: e.target.value })}>
-                            <option value="">—</option>
+                            <option value="">{departments.length ? "—" : "No departments yet"}</option>
                             {departments.map((d) => <option key={d._id} value={d._id}>{d.name}</option>)}
                           </select>
                         </td>

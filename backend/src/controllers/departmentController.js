@@ -1,4 +1,5 @@
 import DepartmentModel from '../models/Department.js';
+import UserModel from '../models/User.js';
 import { friendlyMessage } from '../utils/errors.js';
 
 const fail = (res, message) => res.status(200).json({ success: false, message });
@@ -44,6 +45,7 @@ export const deleteDepartment = async (req, res) => {
   try {
     const department = await DepartmentModel.findByIdAndDelete(req.params.id);
     if (!department) return fail(res, 'Department not found.');
+    await UserModel.updateMany({ department: department._id }, { $set: { department: null } }); // no dangling references
     res.json({ success: true, message: 'Department removed.' });
   } catch (error) {
     fail(res, friendlyMessage(error, 'Failed to remove the department'));

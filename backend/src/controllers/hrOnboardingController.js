@@ -2,6 +2,7 @@ import UserModel from '../models/User.js';
 import MediaModel from '../models/Media.js';
 import { friendlyMessage } from '../utils/errors.js';
 import { notifyUser, notifyUsers } from '../utils/notify.js';
+import { sendMail } from '../config/mailer.js';
 import { isValidEmail } from '../utils/security.js';
 import { aadhaarProblem, panProblem, mobileProblem, bloodGroupProblem, bareMobile } from '../utils/hrValidators.js';
 
@@ -13,6 +14,25 @@ const REQUIRED_DOC_FIELDS = ['aadharDocToken', 'panDocToken', 'educationDocToken
 /** "EMP-" + the last 6 hex characters of the user's own _id, upper-cased - always unique (it comes from a unique
  * ObjectId) without a separate counter collection to keep in sync. */
 const employeeIdFor = (user) => `EMP-${String(user._id).slice(-6).toUpperCase()}`;
+
+const escapeHtml = (text) => String(text || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+/** Emails the decision to the person: their chosen notification address, else the personal email they gave while
+ * onboarding, else their login email. Uses the SMTP an Admin set up on HR Settings; with none configured (or a
+ * failed send) it only logs - the in-app/push notification still reaches them, and the decision itself stands. */
+const emailDecision = async (user, decision) => {
+  const to = (user.notificationEmail || user.hrProfile?.personalEmail || user.email || '').trim();
+  const name = escapeHtml(user.firstName || 'there');
+  const approved = decision === 'approved';
+  const result = await sendMail({
+    to,
+    subject: approved ? 'Your HR onboarding is verified - 7Heaven Tourism' : 'Your HR onboarding needs changes - 7Heaven Tourism',
+    html: approved
+      ? `<p>Dear ${name},</p><p>Your documents have been verified and your HR onboarding is <strong>approved</strong>.${user.employeeId ? ` Your employee ID is <strong>${escapeHtml(user.employeeId)}</strong>.` : ''}</p><p>You can now sign in and use HR Management - attendance, leave, tasks, payslips and chat.</p><p>Welcome aboard!<br />7Heaven Tourism</p>`
+      : `<p>Dear ${name},</p><p>Your HR onboarding could not be approved yet.</p><p><strong>Reason:</strong> ${escapeHtml(user.hrProfile?.rejectionReason)}</p><p>Please sign in, correct your details or documents and submit again.</p><p>7Heaven Tourism</p>`
+  });
+  if (!result.success) console.warn(`[7Heaven] Onboarding ${decision} email not sent: ${result.message}`);
+};
 
 const present = (user) => ({
   hrStatus: user.hrStatus,
@@ -133,6 +153,7 @@ export const decideOnboarding = async (req, res) => {
       body: decision === 'approved' ? 'You can now use HR Management.' : user.hrProfile.rejectionReason,
       link: '/hr'
     }).catch(() => {});
+    emailDecision(user, decision).catch(() => {});
 
     res.json({ success: true, message: decision === 'approved' ? 'Onboarding verified.' : 'Onboarding rejected.', data: present(user) });
   } catch (error) {

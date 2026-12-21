@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlertCircle, Bell, BellOff, Edit2, ImagePlus, LogOut, MessageSquarePlus, MoreVertical,
+  AlertCircle, ArrowLeft, Bell, BellOff, Edit2, ImagePlus, LogOut, MessageSquarePlus, MoreVertical,
   Search, Send, Smile, Trash2, UserPlus, Users, X
 } from 'lucide-react';
+import { useParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import hrService from '../../services/hrService';
@@ -10,6 +11,7 @@ import mediaService from '../../services/mediaService';
 import { getErrorMessage } from '../../services/api';
 import { getSocket } from '../../services/socket';
 import { usePresence } from '../../hooks/usePresence';
+import { setActiveChat } from '../../utils/activeChat';
 import { API_ORIGIN } from '../../services/api';
 import PageLoader from '../../components/PageLoader';
 import Avatar from '../../components/hr/Avatar';
@@ -226,9 +228,12 @@ const AttachmentView = ({ attachment }) => {
  * view (HR Settings) is a separate, explicitly-logged screen, not this one. */
 export const ChatPage = () => {
   const { user, token } = useAuth();
+  const { threadId: routeThreadId } = useParams(); // /hr/chat/:threadId - where a chat notification leads
   const online = usePresence();
   const [threads, setThreads] = useState([]);
   const [activeId, setActiveId] = useState(null);
+  // Phones show the conversation list OR one conversation (like a messaging app); this says which. Wider screens show both.
+  const [chatOpen, setChatOpen] = useState(Boolean(routeThreadId));
   const [messages, setMessages] = useState([]);
   const [text, setText] = useState('');
   const [loading, setLoading] = useState(true);
@@ -247,24 +252,39 @@ export const ChatPage = () => {
   const fileInputRef = useRef(null);
   const { showToast } = useToast();
 
+  // Only the very first load shows the full-page loader; refreshes triggered by a live message are silent, so the
+  // open conversation never flashes away each time someone writes.
+  const loadedOnce = useRef(false);
   const loadThreads = useCallback(async () => {
-    setLoading(true);
-    setLoadError('');
+    const quiet = loadedOnce.current;
+    if (!quiet) { setLoading(true); setLoadError(''); }
     try {
       const res = await hrService.listThreads();
       if (res.success) {
+        loadedOnce.current = true;
         setThreads(res.data);
         setActiveId((id) => id || res.data[0]?._id || null);
-      } else {
+      } else if (!quiet) {
         setLoadError(res.message || 'Conversations could not be loaded.');
       }
     } catch (err) {
-      setLoadError(getErrorMessage(err, 'Conversations could not be loaded.'));
+      if (!quiet) setLoadError(getErrorMessage(err, 'Conversations could not be loaded.'));
     } finally {
-      setLoading(false);
+      if (!quiet) setLoading(false);
     }
   }, []);
   useEffect(() => { loadThreads(); }, [loadThreads]);
+
+  // Opening a chat from a notification (or a shared link): jump straight to that conversation.
+  useEffect(() => {
+    if (routeThreadId && threads.some((t) => String(t._id) === String(routeThreadId))) { setActiveId(routeThreadId); setChatOpen(true); }
+  }, [routeThreadId, threads]);
+
+  // Tell the notification bell which conversation is on screen, so its messages are not added to the bell.
+  useEffect(() => {
+    setActiveChat(activeId);
+    return () => setActiveChat('');
+  }, [activeId]);
 
   const loadMessages = useCallback(async (threadId) => {
     if (!threadId) return;
@@ -284,8 +304,8 @@ export const ChatPage = () => {
     let socket = null;
     const onMessage = (message) => {
       if (String(message.thread) === String(activeId)) {
-        setMessages((list) => [...list, message]);
-        hrService.markThreadRead(message.thread);
+        setMessages((list) => (list.some((m) => String(m._id) === String(message._id)) ? list : [...list, message]));
+        if (document.visibilityState === 'visible') hrService.markThreadRead(message.thread); // read only once it is actually on screen
       }
       loadThreads();
     };
@@ -295,16 +315,23 @@ export const ChatPage = () => {
       }
       loadThreads();
     };
+    // After a dropped connection (phone locked, network change) anything sent meanwhile is fetched again.
+    const resync = () => { loadThreads(); loadMessages(activeId); };
+    const onVisible = () => { if (document.visibilityState === 'visible') resync(); };
+    document.addEventListener('visibilitychange', onVisible);
     Promise.resolve(getSocket(token)).then((s) => {
       if (!s || !active) return;
       socket = s;
       socket.on('chat:message', onMessage);
       socket.on('chat:message-deleted', onMessageDeleted);
+      socket.on('connect', resync);
     });
     return () => {
       active = false;
+      document.removeEventListener('visibilitychange', onVisible);
       socket?.off('chat:message', onMessage);
       socket?.off('chat:message-deleted', onMessageDeleted);
+      socket?.off('connect', resync);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token, activeId]);
@@ -423,7 +450,7 @@ export const ChatPage = () => {
   let lastDateKey = null;
 
   return (
-    <div className="hr-page">
+    <div className={`hr-page hr-chat-page${chatOpen && activeThread ? ' is-chat-open' : ''}`}>
       <div className="page-header">
         <div className="page-header-text">
           <h2 className="page-title">Chat</h2>
@@ -437,9 +464,9 @@ export const ChatPage = () => {
       {loadError ? (
         <div className="hr-soon" role="alert"><AlertCircle size={28} /><p>{loadError}</p></div>
       ) : starting ? (
-        <NewConversation onCancel={() => setStarting(false)} onCreated={(thread) => { setStarting(false); setActiveId(thread._id); loadThreads(); }} />
+        <NewConversation onCancel={() => setStarting(false)} onCreated={(thread) => { setStarting(false); setActiveId(thread._id); setChatOpen(true); loadThreads(); }} />
       ) : (
-        <div className="hr-chat-layout">
+        <div className={`hr-chat-layout${chatOpen && activeThread ? ' is-chat-open' : ''}`}>
           <div className="hr-chat-threads">
             <div className="hr-chat-tabs">
               <button type="button" className={`hr-chat-tab ${tab === 'all' ? 'is-active' : ''}`} onClick={() => setTab('all')}>
@@ -469,7 +496,7 @@ export const ChatPage = () => {
                     type="button"
                     key={thread._id}
                     className={`hr-chat-thread-row ${String(thread._id) === String(activeId) ? 'is-active' : ''}`}
-                    onClick={() => setActiveId(thread._id)}
+                    onClick={() => { setActiveId(thread._id); setChatOpen(true); }}
                   >
                     <Avatar {...threadAvatarProps(thread, user?._id)} size={34} online={other ? online.has(String(other._id)) : undefined} />
                     <span className="hr-chat-thread-main">
@@ -492,6 +519,9 @@ export const ChatPage = () => {
             ) : (
               <>
                 <div className="hr-chat-conv-head">
+                  <button type="button" className="hr-chat-widget-icon-btn hr-chat-back" onClick={() => setChatOpen(false)} aria-label="Back to conversations">
+                    <ArrowLeft size={20} />
+                  </button>
                   <Avatar {...threadAvatarProps(activeThread, user?._id)} size={36} online={headOther ? online.has(String(headOther._id)) : undefined} />
                   {renaming ? (
                     <span className="hr-chat-conv-head-info" style={{ flexDirection: 'row', gap: 6 }}>

@@ -58,6 +58,23 @@ test('the other participant sees the message, decrypted, and can mark it read', 
   assert.equal(after.unreadCount, 0);
 });
 
+test('a new message puts a bell notification linking to the conversation, and reading the conversation clears it', async () => {
+  const thread = (await api('/threads', { token: raj.token })).body.data[0];
+  await api(`/threads/${thread._id}/messages`, { method: 'POST', token: asha.token, json: { text: 'Second message' } });
+  const chatNotes = async () => (await app.call('/api/hr/notifications', { token: raj.token })).body.data.notifications.filter((n) => n.type === 'chat_message');
+
+  let notes = [];
+  for (let i = 0; i < 20 && !notes.length; i++) {
+    notes = await chatNotes();
+    if (!notes.length) await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  assert.ok(notes.length >= 1, 'the recipient got a bell notification');
+  assert.equal(notes[0].link, `/hr/chat/${thread._id}`);
+
+  await api(`/threads/${thread._id}/read`, { method: 'PATCH', token: raj.token });
+  assert.equal((await chatNotes()).length, 0, 'reading the conversation removed its notifications from the bell');
+});
+
 test('a stranger cannot read or post into a conversation they are not part of', async () => {
   const threads = (await api('/threads', { token: asha.token })).body.data;
   const thread = threads[0];

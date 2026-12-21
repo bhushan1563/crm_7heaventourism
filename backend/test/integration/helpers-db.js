@@ -75,7 +75,7 @@ export const startDbApp = async () => {
     await mongod.stop().catch(() => {});
   };
 
-  return { base, makeUser, call, close, config };
+  return { base, makeUser, call, close, config, server };
 };
 
 /** Smallest valid images for each format, with a chosen size in the header (the rest of the file need not decode). */

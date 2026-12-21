@@ -37,6 +37,25 @@ export const markAllNotificationsRead = async (req, res) => {
   }
 };
 
+/** Checking a notification removes it from the bell for good (only the person's own). */
+export const deleteNotification = async (req, res) => {
+  try {
+    await NotificationModel.deleteOne({ _id: req.params.id, user: req.user._id });
+    res.json({ success: true });
+  } catch (error) {
+    fail(res, friendlyMessage(error, 'Failed to remove the notification'));
+  }
+};
+
+export const clearMyNotifications = async (req, res) => {
+  try {
+    await NotificationModel.deleteMany({ user: req.user._id });
+    res.json({ success: true });
+  } catch (error) {
+    fail(res, friendlyMessage(error, 'Failed to clear your notifications'));
+  }
+};
+
 export const subscribeToPush = async (req, res) => {
   try {
     const { endpoint, keys } = req.body?.subscription || req.body || {};

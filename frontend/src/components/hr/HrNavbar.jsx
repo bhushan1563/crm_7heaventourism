@@ -85,9 +85,9 @@ export const HrNavbar = ({ onToggleSidebar, isMenuOpen = false }) => {
       </div>
 
       <div className="navbar-right">
-        <button type="button" onClick={() => navigate('/dashboard')} className="btn btn-secondary btn-sm">
+        <button type="button" onClick={() => navigate('/dashboard')} className="btn btn-secondary btn-sm navbar-crm-btn" aria-label="Back to CRM" title="Back to CRM">
           <ArrowLeftRight size={15} />
-          <span>Back to CRM</span>
+          <span className="navbar-crm-label">Back to CRM</span>
         </button>
 
         <NotificationBell />

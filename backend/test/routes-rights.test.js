@@ -59,6 +59,8 @@ const NO_RIGHTS_TAG = {
   'notifications GET /': 'a person reads their own notifications',
   'notifications PATCH /:id/read': 'a person marks their own notification read',
   'notifications PATCH /read-all': 'a person marks all of their own notifications read',
+  'notifications DELETE /:id': 'a person removes one of their own notifications',
+  'notifications DELETE /': 'a person clears all of their own notifications',
   'notifications POST /push-subscribe': 'a person registers push for their own account',
   'notifications DELETE /push-subscribe': 'a person removes push from their own account',
   'dailyTasks PATCH /:id/status': "guarded in the controller: the task's own assignee, or an Admin - not a role-based right (see dailyTaskController.js)",

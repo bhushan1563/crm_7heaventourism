@@ -1,6 +1,7 @@
 import ChatThreadModel from '../models/ChatThread.js';
 import ChatMessageModel from '../models/ChatMessage.js';
 import UserModel from '../models/User.js';
+import NotificationModel from '../models/Notification.js';
 import MediaModel from '../models/Media.js';
 import { encryptText, decryptText } from '../utils/chatCrypto.js';
 import { emitToUser } from '../realtime/io.js';
@@ -178,6 +179,13 @@ export const markThreadRead = async (req, res) => {
       { thread: thread._id, 'readBy.user': { $ne: req.user._id } },
       { $push: { readBy: { user: req.user._id } } }
     );
+
+    // Seen it: the bell no longer needs to remind this person about that conversation. Removed (not just marked
+    // read), and every open tab/device of theirs is told so its bell clears at once.
+    const link = `/hr/chat/${thread._id}`;
+    await NotificationModel.deleteMany({ user: req.user._id, type: 'chat_message', link });
+    emitToUser(req.user._id, 'notification:removed', { link });
+
     res.json({ success: true });
   } catch (error) {
     fail(res, friendlyMessage(error, 'Failed to mark the conversation read'));

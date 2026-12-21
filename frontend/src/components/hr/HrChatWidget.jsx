@@ -4,6 +4,7 @@ import { MessageCircle, X, ArrowLeft, Send, Users, ExternalLink } from 'lucide-r
 import { useAuth } from '../../context/AuthContext';
 import hrService from '../../services/hrService';
 import { getSocket } from '../../services/socket';
+import { setActiveChat } from '../../utils/activeChat';
 import { usePresence } from '../../hooks/usePresence';
 import { API_ORIGIN } from '../../services/api';
 import Avatar from './Avatar';
@@ -57,9 +58,10 @@ export const HrChatWidget = () => {
     let active = true;
     let socket = null;
     const onMessage = (message) => {
-      if (String(message.thread) === String(activeId)) {
-        setMessages((list) => [...list, message]);
-        hrService.markThreadRead(message.thread);
+      // Only a conversation that is open on screen counts as seen; a closed panel must leave it unread.
+      if (isOpen && String(message.thread) === String(activeId)) {
+        setMessages((list) => (list.some((m) => String(m._id) === String(message._id)) ? list : [...list, message]));
+        if (document.visibilityState === 'visible') hrService.markThreadRead(message.thread);
       }
       loadThreads();
     };
@@ -73,7 +75,13 @@ export const HrChatWidget = () => {
       socket?.off('chat:message', onMessage);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [token, activeId]);
+  }, [token, activeId, isOpen]);
+
+  // Tell the notification bell which conversation is on screen (none while the panel is closed).
+  useEffect(() => {
+    setActiveChat(isOpen ? activeId : '');
+    return () => setActiveChat('');
+  }, [isOpen, activeId]);
 
   useEffect(() => {
     if (!isOpen) return undefined;

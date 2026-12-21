@@ -4,6 +4,8 @@ import {
   listMyNotifications,
   markNotificationRead,
   markAllNotificationsRead,
+  deleteNotification,
+  clearMyNotifications,
   subscribeToPush,
   unsubscribeFromPush
 } from '../controllers/notificationController.js';
@@ -19,5 +21,7 @@ router.patch('/:id/read', markNotificationRead);
 router.patch('/read-all', markAllNotificationsRead);
 router.post('/push-subscribe', subscribeToPush);
 router.delete('/push-subscribe', unsubscribeFromPush);
+router.delete('/:id', deleteNotification);
+router.delete('/', clearMyNotifications);
 
 export default router;

@@ -82,3 +82,21 @@ test('hostile bodies never cause a server error', async () => {
     assert.ok(r.status < 500, `${JSON.stringify(json)} -> ${r.status}`);
   }
 });
+
+test('checking a notification removes it for good, and only the owner can; clear-all empties the bell', async () => {
+  const { default: NotificationModel } = await import('../../src/models/Notification.js');
+  const mine = await NotificationModel.create({ user: employee.user._id, type: 'announcement', title: 'Mine' });
+  const other = await app.makeUser('Ops', { hrStatus: 'verified' });
+  const theirs = await NotificationModel.create({ user: other.user._id, type: 'announcement', title: 'Theirs' });
+
+  await app.call(`/api/hr/notifications/${theirs._id}`, { method: 'DELETE', token: employee.token });
+  assert.ok(await NotificationModel.findById(theirs._id), "someone else's notification is untouched");
+
+  assert.equal((await app.call(`/api/hr/notifications/${mine._id}`, { method: 'DELETE', token: employee.token })).body.success, true);
+  assert.equal(await NotificationModel.findById(mine._id), null);
+
+  await NotificationModel.create({ user: employee.user._id, type: 'announcement', title: 'Another' });
+  assert.equal((await app.call('/api/hr/notifications', { method: 'DELETE', token: employee.token })).body.success, true);
+  assert.equal(await NotificationModel.countDocuments({ user: employee.user._id }), 0);
+  assert.ok(await NotificationModel.findById(theirs._id), 'clearing is only for the caller');
+});

@@ -183,7 +183,8 @@ const AdminDashboard = ({ me }) => {
     { label: 'Present Today', value: presentToday, icon: CheckCircle2, sub: `${presentPct}% of team`, tone: 'green' },
     { label: 'On Leave', value: onLeaveToday, icon: CalendarClock, sub: 'Today', tone: 'orange' },
     { label: 'Pending Tasks', value: pendingTasks, icon: ListChecks, sub: 'Requires attention', tone: 'purple' },
-    { label: 'New Messages', value: newMessages, icon: MessageSquare, sub: 'Unread', tone: 'blue' }
+    { label: 'New Messages', value: newMessages, icon: MessageSquare, sub: 'Unread', tone: 'blue' },
+    { label: 'Pending Onboarding', value: pendingOnboarding.length, icon: UserCheck, sub: pendingOnboarding.length ? 'Awaiting verification' : 'All verified', tone: 'pink', to: '/hr/onboarding' }
   ];
 
   const recent = [
@@ -253,16 +254,21 @@ const AdminDashboard = ({ me }) => {
       )}
 
       <div className="hr-stat-grid">
-        {stats.map((s) => (
-          <div className="hr-stat-card" key={s.label}>
-            <div className="hr-stat-card-head">
-              <span className="hr-stat-label">{s.label}</span>
-              <span className={`hr-stat-icon tone-${s.tone}`}><s.icon size={16} /></span>
-            </div>
-            <div className="hr-stat-value">{s.value}</div>
-            <div className="hr-stat-sub">{s.sub}</div>
-          </div>
-        ))}
+        {stats.map((s) => {
+          const body = (
+            <>
+              <div className="hr-stat-card-head">
+                <span className="hr-stat-label">{s.label}</span>
+                <span className={`hr-stat-icon tone-${s.tone}`}><s.icon size={16} /></span>
+              </div>
+              <div className="hr-stat-value">{s.value}</div>
+              <div className="hr-stat-sub">{s.sub}</div>
+            </>
+          );
+          return s.to
+            ? <Link to={s.to} className="hr-stat-card" key={s.label} style={{ textDecoration: 'none' }}>{body}</Link>
+            : <div className="hr-stat-card" key={s.label}>{body}</div>;
+        })}
       </div>
 
       <div className="hr-dash-grid">

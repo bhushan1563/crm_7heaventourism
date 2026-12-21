@@ -7,6 +7,8 @@ export const hrService = {
   listPendingOnboarding: async () => (await api.get('/hr/onboarding/pending')).data,
   decideOnboarding: async (userId, payload) => (await api.patch(`/hr/onboarding/${userId}/decide`, payload)).data,
   listDepartments: async () => (await api.get('/hr/departments')).data,
+  createDepartment: async (payload) => (await api.post('/hr/departments', payload)).data,
+  deleteDepartment: async (id) => (await api.delete(`/hr/departments/${id}`)).data,
 
   checkIn: async (location) => (await api.post('/hr/attendance/check-in', location || {})).data,
   checkOut: async (location) => (await api.post('/hr/attendance/check-out', location || {})).data,

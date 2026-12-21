@@ -129,6 +129,8 @@
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
+.hr-dept-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.hr-dept-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px; border: 1px solid var(--border-color); border-radius: 10px; background: var(--surface); }
 .hr-queue-actions { display: flex; flex-direction: column; justify-content: center; gap: 8px; flex: 0 0 220px; }
 .hr-queue-actions-row { display: flex; gap: 8px; }
 .hr-queue-actions-row .btn { flex: 1 1 0; justify-content: center; }
@@ -350,8 +352,9 @@
 }
 
 /* Admin dashboard: stat tiles */
-.hr-stat-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; }
-@media (max-width: 1100px) { .hr-stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.hr-stat-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 14px; }
+@media (max-width: 1280px) { .hr-stat-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } } /* 6 tiles = 3 x 2 */
+@media (max-width: 640px) { .hr-stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } } /* 2 x 3 */
 .hr-stat-card {
   display: flex;
   flex-direction: column;
@@ -799,3 +802,62 @@
 .hr-smtp-log li.is-ok svg { color: var(--success, #16a34a); }
 .hr-smtp-log li.is-fail svg { color: var(--danger, #dc2626); }
 @media (max-width: 900px) { .hr-emp-layout { flex-direction: column; } .hr-emp-flyout { flex-basis: auto; width: 100%; position: static; } }
+
+/* ---------- Chat on phones: list OR conversation, like a messaging app ---------- */
+.hr-chat-back { display: none; }
+.hr-chat-thread-row, .hr-chat-send-btn, .hr-chat-composer-icon-btn { touch-action: manipulation; }
+
+@media (max-width: 760px) {
+  /* The chat page uses the whole screen under the header instead of leaving room for the desktop page chrome. */
+  .hr-app-content:has(.hr-chat-page) { padding-bottom: 8px; }
+  .hr-chat-page { gap: 10px; }
+  .hr-chat-page .page-subtitle { display: none; }
+  .hr-chat-page .page-header { align-items: center; flex-wrap: nowrap; gap: 8px; }
+  .hr-chat-page .page-actions { flex: 0 0 auto; width: auto; }
+  .hr-chat-page .page-actions .btn { width: auto; min-height: 40px; }
+
+  /* Open conversation: the whole screen belongs to it. */
+  .hr-chat-page.is-chat-open .page-header { display: none; }
+
+  .hr-chat-layout {
+    grid-template-columns: 1fr;
+    height: calc(100dvh - 56px - 16px - 8px - env(safe-area-inset-bottom) - 56px); /* header, content padding, page title row */
+    min-height: 360px;
+    gap: 0;
+  }
+  .hr-chat-page.is-chat-open .hr-chat-layout { height: calc(100dvh - 56px - 16px - 8px - env(safe-area-inset-bottom)); }
+
+  /* Only one pane at a time. */
+  .hr-chat-layout .hr-chat-conversation { display: none; }
+  .hr-chat-layout.is-chat-open .hr-chat-threads { display: none; }
+  .hr-chat-layout.is-chat-open .hr-chat-conversation { display: flex; height: 100%; }
+  .hr-chat-layout:not(.is-chat-open) .hr-chat-threads { height: 100%; }
+
+  .hr-chat-back { display: inline-flex; flex: 0 0 auto; width: 40px; height: 40px; align-items: center; justify-content: center; margin-left: -6px; }
+
+  /* Bigger touch targets in the list. */
+  .hr-chat-thread-row { padding: 12px 10px; min-height: 60px; }
+  .hr-chat-thread-name { font-size: 0.95rem; }
+  .hr-chat-thread-preview { font-size: 0.84rem; }
+  .hr-chat-search { font-size: 16px; } /* 16px stops iOS zooming the page when the field is focused */
+
+  .hr-chat-conv-head { padding: 8px 10px; gap: 8px; flex: 0 0 auto; }
+  .hr-chat-conv-head-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hr-chat-conversation { border-radius: 12px; min-height: 0; }
+  .hr-chat-messages { padding: 10px; gap: 8px; min-height: 0; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+  .hr-chat-bubble { max-width: 85%; }
+  .hr-chat-bubble-text { font-size: 0.95rem; }
+  .hr-chat-attachment img { max-width: 100%; max-height: 260px; }
+
+  /* The message box stays pinned to the bottom, above the phone's home bar and keyboard. */
+  .hr-chat-composer {
+    flex: 0 0 auto;
+    padding: 8px 8px calc(8px + env(safe-area-inset-bottom));
+    gap: 4px;
+    background: var(--surface);
+  }
+  .hr-chat-composer .form-input { font-size: 16px; min-height: 44px; }
+  .hr-chat-composer-icon-btn { padding: 10px; }
+  .hr-chat-send-btn { width: 44px; height: 44px; flex: 0 0 auto; }
+  .hr-chat-emoji-popover { max-width: calc(100vw - 24px); }
+}

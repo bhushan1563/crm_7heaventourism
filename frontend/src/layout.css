@@ -1018,3 +1018,16 @@ html.app-shell-active body {
     padding-bottom: calc(16px + env(safe-area-inset-bottom));
   }
 }
+
+/* ---------- HR header on phones: icons only, nothing overflows ---------- */
+@media (max-width: 639.98px) {
+  .navbar-left { min-width: 0; flex: 1 1 auto; }
+  .navbar-title { min-width: 0; }
+  .navbar-title h1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .navbar-right { flex: 0 0 auto; }
+  .navbar-crm-btn { width: 40px; height: 40px; padding: 0; justify-content: center; }
+  .navbar-crm-label { display: none; }
+  .navbar-icon-btn { width: 40px; height: 40px; }
+  /* A back arrow and the menu button together crowd a 360px header; the menu button is enough on the HR home. */
+  .navbar-user-caret { display: none; }
+}

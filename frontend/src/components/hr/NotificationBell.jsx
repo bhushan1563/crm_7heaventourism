@@ -3,8 +3,11 @@ import { useNavigate } from 'react-router-dom';
 import { Bell, BellRing, Check, BellPlus } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import notificationService from '../../services/notificationService';
+import { useToast } from '../../context/ToastContext';
+import hrService from '../../services/hrService';
 import { getSocket } from '../../services/socket';
-import { isPushSupported, enableBrowserPush } from '../../services/webPush';
+import { getActiveChat } from '../../utils/activeChat';
+import { isNotificationSupported, notificationPermission, enableBrowserPush, refreshBrowserPush, showSystemNotification } from '../../services/webPush';
 import './hrShell.css';
 
 const timeAgo = (iso) => {
@@ -23,6 +26,7 @@ const timeAgo = (iso) => {
 export const NotificationBell = () => {
   const { token } = useAuth();
   const navigate = useNavigate();
+  const { showToast } = useToast();
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -42,23 +46,52 @@ export const NotificationBell = () => {
 
   useEffect(() => { load(); }, [load]);
 
+  // Keeps an already-allowed device's push subscription fresh (the browser may have dropped it).
+  useEffect(() => { refreshBrowserPush(); }, []);
+
   useEffect(() => {
     let active = true;
     let socket = null;
     const onNotification = (notification) => {
-      setItems((list) => [notification, ...list].slice(0, 50));
+      // A chat message for the conversation that is open and in front of the person is already being read: it
+      // never reaches the bell (and whatever the server stored for it is cleared).
+      const openChat = getActiveChat();
+      if (notification.type === 'chat_message' && openChat && notification.link === `/hr/chat/${openChat}` && document.visibilityState === 'visible') {
+        hrService.markThreadRead(openChat).catch(() => {});
+        return;
+      }
+      setItems((list) => [notification, ...list.filter((n) => n._id !== notification._id)].slice(0, 50));
       setUnreadCount((count) => count + 1);
+      // The popup: a toast inside the app, and a system notification when the app is switched away from.
+      showToast(notification.body ? `${notification.title}: ${notification.body}` : notification.title, 'info');
+      showSystemNotification(notification);
     };
+    // The person read the conversation (here or on another device): its notifications leave the bell.
+    const onRemoved = ({ link }) => {
+      setItems((list) => {
+        const kept = list.filter((n) => n.link !== link);
+        setUnreadCount(kept.filter((n) => !n.read).length);
+        return kept;
+      });
+    };
+    const onVisible = () => { if (document.visibilityState === 'visible') load(); };
+    document.addEventListener('visibilitychange', onVisible);
     Promise.resolve(getSocket(token)).then((s) => {
       if (!s || !active) return;
       socket = s;
       socket.on('notification', onNotification);
+      socket.on('notification:removed', onRemoved);
+      socket.on('connect', load); // anything missed while the connection was down
     });
     return () => {
       active = false;
+      document.removeEventListener('visibilitychange', onVisible);
       socket?.off('notification', onNotification);
+      socket?.off('notification:removed', onRemoved);
+      socket?.off('connect', load);
     };
-  }, [token]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token, load]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -69,25 +102,22 @@ export const NotificationBell = () => {
     return () => document.removeEventListener('mousedown', onPointerDown);
   }, [open]);
 
+  // Checking a notification takes it out of the bell (it is not kept around as "read").
   const openItem = async (item) => {
-    if (!item.read) {
-      try { await notificationService.markRead(item._id); } catch { /* best-effort */ }
-      setItems((list) => list.map((n) => (n._id === item._id ? { ...n, read: true } : n)));
-      setUnreadCount((count) => Math.max(0, count - 1));
-    }
+    setItems((list) => list.filter((n) => n._id !== item._id));
+    if (!item.read) setUnreadCount((count) => Math.max(0, count - 1));
     setOpen(false);
+    notificationService.remove(item._id).catch(() => { /* best-effort: it is already gone from view */ });
     if (item.link) navigate(item.link);
   };
 
   const markAll = async () => {
-    try {
-      await notificationService.markAllRead();
-      setItems((list) => list.map((n) => ({ ...n, read: true })));
-      setUnreadCount(0);
-    } catch { /* best-effort */ }
+    setItems([]);
+    setUnreadCount(0);
+    try { await notificationService.clearAll(); } catch { /* best-effort */ }
   };
 
-  const [pushEnabled, setPushEnabled] = useState(false);
+  const [pushEnabled, setPushEnabled] = useState(notificationPermission() === 'granted');
   const enablePush = async () => {
     const ok = await enableBrowserPush();
     setPushEnabled(ok);
@@ -112,11 +142,11 @@ export const NotificationBell = () => {
           <div className="hr-bell-head">
             <strong>Notifications</strong>
             <span style={{ display: 'flex', gap: 6 }}>
-              {isPushSupported() && !pushEnabled && (
+              {isNotificationSupported() && !pushEnabled && (
                 <button type="button" className="btn btn-outline btn-sm" onClick={enablePush}><BellPlus size={13} /> Enable</button>
               )}
-              {unreadCount > 0 && (
-                <button type="button" className="btn btn-outline btn-sm" onClick={markAll}><Check size={13} /> Mark all read</button>
+              {items.length > 0 && (
+                <button type="button" className="btn btn-outline btn-sm" onClick={markAll}><Check size={13} /> Clear all</button>
               )}
             </span>
           </div>

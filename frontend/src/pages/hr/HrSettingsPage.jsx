@@ -6,6 +6,7 @@ import { useToast } from '../../context/ToastContext';
 import hrService from '../../services/hrService';
 import { getErrorMessage } from '../../services/api';
 import PageLoader from '../../components/PageLoader';
+import DepartmentsPanel from '../../components/hr/DepartmentsPanel';
 import '../itineraries.css';
 import '../../components/hr/hrShell.css';
 
@@ -204,6 +205,8 @@ export const HrSettingsPage = () => {
           )}
         </form>
       )}
+
+      <DepartmentsPanel />
     </div>
   );
 };

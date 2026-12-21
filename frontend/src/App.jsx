@@ -109,6 +109,7 @@ export function App() {
                     <Route path="reports" element={<HrVerifiedGate><HrReportsPage /></HrVerifiedGate>} />
                     <Route path="announcements" element={<HrVerifiedGate><AnnouncementsPage /></HrVerifiedGate>} />
                     <Route path="chat" element={<HrVerifiedGate><ChatPage /></HrVerifiedGate>} />
+                    <Route path="chat/:threadId" element={<HrVerifiedGate><ChatPage /></HrVerifiedGate>} />
                     <Route path="chat-audit" element={<HrVerifiedGate><AdminChatAuditPage /></HrVerifiedGate>} />
                     <Route path="settings" element={<HrVerifiedGate><HrSettingsPage /></HrVerifiedGate>} />
                     <Route path="*" element={<NotFoundPage />} />
