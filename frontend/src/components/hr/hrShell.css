@@ -460,6 +460,7 @@
 .hr-sparkline { flex: 0 0 auto; display: block; }
 
 .hr-mini-stat-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: auto; padding-top: 16px; border-top: 1px solid var(--border-color); }
+@media (max-width: 480px) { .hr-mini-stat-row { grid-template-columns: 1fr; gap: 12px; } .hr-mini-stat { flex-direction: row; justify-content: space-between; text-align: left; } }
 .hr-mini-stat { display: flex; flex-direction: column; gap: 2px; text-align: center; }
 .hr-mini-stat-value { font-size: 1.15rem; font-weight: 800; color: var(--text-primary); }
 .hr-mini-stat-label { font-size: 0.7rem; color: var(--text-secondary); }
@@ -668,7 +669,7 @@
   cursor: pointer;
 }
 .hr-chat-widget-panel {
-  width: 340px;
+  width: min(340px, calc(100vw - 32px));
   height: 460px;
   max-height: 70vh;
   display: flex;

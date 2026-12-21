@@ -107,6 +107,9 @@ const AdminDashboard = ({ me }) => {
 
   // Admins are never required to punch in (see the HR plan) - their accounts never get an attendance status, so
   // they are left out of the check-in list and the present/absent/on-leave counts entirely, not shown as "Absent".
+  // `employees` itself already only ever holds verified, non-admin accounts (see listEmployees on the server) -
+  // someone who hasn't submitted onboarding, or is still awaiting Admin's review, never reaches this directory at
+  // all; they live only in the Onboarding review queue (pendingOnboarding) until Admin verifies them.
   const trackedEmployees = employees.filter((e) => e.role !== 'Admin' && e.role !== 'SuperAdmin');
   const trackedIds = new Set(trackedEmployees.map((e) => String(e._id)));
   const trackedRecords = todayRecords.filter((r) => trackedIds.has(String(r.user?._id || r.user)));
@@ -151,8 +154,11 @@ const AdminDashboard = ({ me }) => {
   const newHiresThisMonth = hireSeries[5];
   const hiresDelta = newHiresThisMonth - hireSeries[4];
 
-  const verifiedCount = trackedEmployees.filter((e) => e.hrStatus === 'verified').length;
-  const completionPct = trackedEmployees.length ? Math.round((verifiedCount / trackedEmployees.length) * 100) : 0;
+  // trackedEmployees is already all-verified (see above), so "completion" here means verified vs. everyone
+  // currently known to HR at all - verified employees plus submissions still waiting on Admin's review.
+  const verifiedCount = trackedEmployees.length;
+  const totalOnboardingKnown = verifiedCount + pendingOnboarding.length;
+  const completionPct = totalOnboardingKnown ? Math.round((verifiedCount / totalOnboardingKnown) * 100) : 0;
 
   const stats = [
     { label: 'Total Employees', value: employees.length, icon: Users, sub: `${employees.length} active`, tone: 'blue' },
@@ -222,7 +228,7 @@ const AdminDashboard = ({ me }) => {
           <KpiTile
             label="Onboarding completion"
             value={`${completionPct}%`}
-            sub={`${verifiedCount} of ${trackedEmployees.length} verified`}
+            sub={`${verifiedCount} of ${totalOnboardingKnown} verified`}
             color="var(--chip-purple-fg)"
           />
         </div>
