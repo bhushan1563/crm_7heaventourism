@@ -147,6 +147,18 @@ jobs:
             [ "$attempt" -lt 5 ] && { echo "No SSH host key from the server yet (attempt $attempt of 5); retrying in 15s..."; sleep 15; }
           done
           if [ ! -s "$HOME/scanned_hosts" ]; then
+            # Say WHY, so it is clear whether the address, the firewall or sshd is at fault.
+            if ! getent ahosts "$host" > /dev/null 2>&1; then
+              echo "::error title=DEPLOY_HOST does not resolve::The name in DEPLOY_HOST has no DNS record. Use the server's IP address, or fix the domain's DNS."
+            else
+              tcp="$(timeout 10 bash -c "exec 3<>/dev/tcp/$host/$port" 2>&1 && echo open || echo closed)"
+              echo "Diagnosis: $host resolves; TCP port $port is $tcp."
+              if [ "$tcp" = closed ]; then
+                echo "::error title=Port $port is not reachable::The address resolves, but nothing accepts connections on port $port from GitHub. The server is off, its firewall (hosting panel or ufw) blocks port $port, or SSH listens on another port (set DEPLOY_PORT)."
+              else
+                echo "::error title=Port $port is open but SSH did not answer::sshd is not responding properly; restart it on the server (systemctl restart ssh)."
+              fi
+            fi
             echo "::error::The server did not give out an SSH host key on port $port after 5 attempts. Check DEPLOY_HOST (the server's address), that SSH is reachable from the internet (hosting firewall), and DEPLOY_PORT if SSH is not on port 22."
             exit 1
           fi
