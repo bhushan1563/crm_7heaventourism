@@ -47,34 +47,23 @@ describe('the first-open setup screen', () => {
     expect(b.container).toBeEmptyDOMElement();
   });
 
-  it('asks for both permissions on a button press while allowing the user to Continue at any time', async () => {
+  it('asks for both permissions, hides Continue until each is answered, and asks only on a button press', async () => {
     render(<SetupGate />);
     expect(await screen.findByText('Set up 7Heaven on your phone')).toBeInTheDocument();
     expect(h.enablePush).not.toHaveBeenCalled();
     expect(h.askLoc).not.toHaveBeenCalled();
     expect(screen.queryByRole('button', { name: /answer the questions/i })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Continue' })).not.toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: 'Allow notifications' }));
     await waitFor(() => expect(h.enablePush).toHaveBeenCalledTimes(1));
-    expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: /answer the questions/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Continue' })).not.toBeInTheDocument(); // location still to answer
 
     await userEvent.click(screen.getByRole('button', { name: 'Allow location' }));
     await waitFor(() => expect(h.askLoc).toHaveBeenCalledTimes(1));
     // everything allowed: the screen has nothing left to ask, so it goes away on its own
     await waitFor(() => expect(screen.queryByText('Set up 7Heaven on your phone')).not.toBeInTheDocument());
-  });
-
-  it('lets the user Continue before answering the permission prompts, and asks again next open', async () => {
-    render(<SetupGate />);
-    expect(await screen.findByText('Set up 7Heaven on your phone')).toBeInTheDocument();
-    expect(screen.getByText(/ask again next time you open the app/i)).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
-    expect(screen.queryByText('Set up 7Heaven on your phone')).not.toBeInTheDocument();
-    cleanup();
-    sessionStorage.clear();
-    render(<SetupGate />);
-    expect(await screen.findByText('Set up 7Heaven on your phone')).toBeInTheDocument();
   });
 
   it('does not appear when both are already allowed', async () => {
