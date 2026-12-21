@@ -1,5 +1,5 @@
 import express from 'express';
-import { checkIn, checkOut, correctAttendance, getReport, getToday, listMine } from '../controllers/attendanceController.js';
+import { checkIn, checkOut, correctAttendance, deleteAttendance, getReport, getToday, listMine } from '../controllers/attendanceController.js';
 import { protect } from '../middleware/auth.js';
 import { checkRights } from '../middleware/checkRights.js';
 
@@ -15,5 +15,6 @@ router.get('/me', checkRights('hr_attendance', 'canRead'), listMine);
 // as the HR onboarding pending queue.
 router.get('/report', checkRights('hr_attendance', 'canEditOthers'), getReport);
 router.patch('/:id', checkRights('hr_attendance', 'canUpdate'), correctAttendance);
+router.delete('/:id', checkRights('hr_attendance', 'canDelete'), deleteAttendance);
 
 export default router;

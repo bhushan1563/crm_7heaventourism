@@ -14,9 +14,8 @@ const Chip = ({ tone, children }) => <span className={`setup-chip is-${tone}`}>{
 /**
  * The first screen on a phone or tablet (every time the app is opened, until it is sorted): install the app, then allow the two
  * permissions it works best with - notifications (message popups, even when the app is closed) and location (attendance).
- * The browser only shows a permission prompt in answer to a button press, so each has its own button here. A permission still
- * to be answered keeps "Continue" locked; one that was refused (or cannot be given on this device) does not block anyone - it
- * shows how to change it - and the screen is shown again next time the app is opened.
+ * The browser only shows a permission prompt in answer to a button press, so each has its own button here. None of these lock
+ * "Continue": anyone can proceed at any time, and the screen is shown again next time the app is opened until allowed.
  */
 export const SetupGate = () => {
   const { isAuthenticated } = useAuth();
@@ -103,10 +102,10 @@ export const SetupGate = () => {
           </section>
         )}
 
-        <button type="button" className="btn btn-primary setup-continue" onClick={finish} disabled={!canContinue}>
-          {canContinue ? 'Continue' : 'Answer the questions above to continue'}
+        <button type="button" className="btn btn-primary setup-continue" onClick={finish} disabled={Boolean(busy)}>
+          Continue
         </button>
-        {canContinue && (state.push === 'blocked' || state.push === 'install' || state.loc === 'denied') && (
+        {(!canContinue || state.push === 'blocked' || state.push === 'install' || state.loc === 'denied') && (
           <p className="setup-foot"><ShieldAlert size={13} aria-hidden="true" /> We will ask again next time you open the app, until these are allowed.</p>
         )}
       </div>

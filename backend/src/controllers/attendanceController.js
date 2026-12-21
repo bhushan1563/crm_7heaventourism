@@ -157,3 +157,13 @@ export const correctAttendance = async (req, res) => {
     fail(res, friendlyMessage(error, 'Failed to update the attendance record'));
   }
 };
+
+export const deleteAttendance = async (req, res) => {
+  try {
+    const record = await AttendanceModel.findByIdAndDelete(req.params.id);
+    if (!record) return fail(res, 'Attendance record not found.');
+    res.json({ success: true, message: 'Attendance record deleted.', data: { _id: String(record._id) } });
+  } catch (error) {
+    fail(res, friendlyMessage(error, 'Failed to delete the attendance record'));
+  }
+};

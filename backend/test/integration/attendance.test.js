@@ -136,6 +136,29 @@ test('correcting a record that does not exist is refused, not a server error', a
   assert.match(r.message, /not found/);
 });
 
+test('only an Admin can delete an attendance record, and deleting removes it from the report', async () => {
+  const target = await app.makeUser('Sales', { hrStatus: 'verified' });
+  const checkedIn = (await api('/check-in', { method: 'POST', token: target.token, json: {} })).body;
+  assert.equal(checkedIn.success, true, checkedIn.message);
+  const recordId = checkedIn.data._id;
+
+  assert.equal((await api(`/${recordId}`, { method: 'DELETE' })).status, 401);
+  const denied = (await api(`/${recordId}`, { method: 'DELETE', token: employee.token })).body;
+  assert.equal(denied.success, false);
+  assert.match(denied.message, /Permission Denied|Access Denied/);
+
+  const removed = (await api(`/${recordId}`, { method: 'DELETE', token: admin.token })).body;
+  assert.equal(removed.success, true, removed.message);
+  assert.equal(removed.data._id, recordId);
+
+  const reportAfter = (await api('/report', { token: admin.token })).body.data;
+  assert.equal(reportAfter.some((row) => row._id === recordId), false);
+
+  const missing = (await api(`/${recordId}`, { method: 'DELETE', token: admin.token })).body;
+  assert.equal(missing.success, false);
+  assert.match(missing.message, /not found/);
+});
+
 test('hostile requests never cause a server error', async () => {
   for (const json of [null, [], 'text', 5, { lat: 'nope' }, { status: { $gt: '' } }]) {
     const r1 = await api('/check-in', { method: 'POST', token: admin.token, json });

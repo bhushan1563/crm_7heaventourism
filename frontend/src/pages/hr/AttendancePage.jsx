@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { formatMinutes } from '../../utils/duration';
-import { AlertCircle, CalendarDays, Clock, RefreshCw, Table2 } from 'lucide-react';
+import { AlertCircle, CalendarDays, Clock, RefreshCw, Table2, Trash2 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import hrService from '../../services/hrService';
@@ -10,6 +10,7 @@ import { addMonths, todayIso } from '../../utils/calendarGrid';
 import { formatLongDate } from '../../utils/dateHelper';
 import HrMonthCalendar from '../../components/hr/HrMonthCalendar';
 import MarkAttendance from '../../components/hr/MarkAttendance';
+import ConfirmDialog from '../../components/ConfirmDialog';
 import PageLoader from '../../components/PageLoader';
 import '../itineraries.css';
 import '../../components/hr/hrShell.css';
@@ -136,6 +137,8 @@ const AdminReport = () => {
   const [editing, setEditing] = useState(null);
   const [status, setStatus] = useState('present');
   const [note, setNote] = useState('');
+  const [confirmDelete, setConfirmDelete] = useState(null);
+  const [deleting, setDeleting] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -164,6 +167,26 @@ const AdminReport = () => {
       }
     } catch (err) {
       showToast(getErrorMessage(err, 'Could not update the record.'), 'error');
+    }
+  };
+
+  const remove = async () => {
+    if (!confirmDelete) return;
+    setDeleting(true);
+    try {
+      const res = await hrService.deleteAttendance(confirmDelete._id);
+      if (res.success) {
+        showToast('Attendance record deleted.', 'success');
+        setRows((list) => list.filter((r) => r._id !== confirmDelete._id));
+        if (editing === confirmDelete._id) setEditing(null);
+        setConfirmDelete(null);
+      } else {
+        showToast(res.message || 'Could not delete the record.', 'error');
+      }
+    } catch (err) {
+      showToast(getErrorMessage(err, 'Could not delete the record.'), 'error');
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -207,12 +230,23 @@ const AdminReport = () => {
                   </td>
                   <td>
                     {editing === r._id ? (
-                      <>
+                      <div className="hr-att-row-actions">
                         <input className="form-input" placeholder="Reason for correction" value={note} onChange={(e) => setNote(e.target.value)} />
                         <button type="button" className="btn btn-primary btn-sm" onClick={() => save(r)}>Save</button>
-                      </>
+                        <button type="button" className="btn btn-outline btn-sm" onClick={() => setEditing(null)}>Cancel</button>
+                      </div>
                     ) : (
-                      <button type="button" className="btn btn-outline btn-sm" onClick={() => { setEditing(r._id); setStatus(r.status); setNote(''); }}>Correct</button>
+                      <div className="hr-att-row-actions">
+                        <button type="button" className="btn btn-outline btn-sm" onClick={() => { setEditing(r._id); setStatus(r.status); setNote(''); }}>Correct</button>
+                        <button
+                          type="button"
+                          className="btn btn-outline btn-sm hr-audit-delete"
+                          onClick={() => setConfirmDelete(r)}
+                          aria-label={`Delete attendance for ${r.user ? `${r.user.firstName} ${r.user.lastName}` : 'employee'} on ${formatLongDate(r.date)}`}
+                        >
+                          <Trash2 size={13} /> Delete
+                        </button>
+                      </div>
                     )}
                   </td>
                 </tr>
@@ -221,6 +255,18 @@ const AdminReport = () => {
           </table>
         </div>
       )}
+      <ConfirmDialog
+        isOpen={Boolean(confirmDelete)}
+        onClose={() => { if (!deleting) setConfirmDelete(null); }}
+        onConfirm={remove}
+        title="Delete attendance record?"
+        message={confirmDelete
+          ? `Remove the attendance record for ${confirmDelete.user ? `${confirmDelete.user.firstName} ${confirmDelete.user.lastName}` : 'this user'} on ${formatLongDate(confirmDelete.date)}? This cannot be undone.`
+          : ''}
+        confirmText="Delete"
+        isDanger
+        isLoading={deleting}
+      />
     </section>
   );
 };

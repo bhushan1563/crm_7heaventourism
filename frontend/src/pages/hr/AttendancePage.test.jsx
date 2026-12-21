@@ -12,7 +12,7 @@ vi.mock('../../context/ToastContext', () => ({ useToast: () => ({ showToast: h.s
 vi.mock('../../services/api', () => ({ getErrorMessage: (e, fallback) => e?.message || fallback, default: {} }));
 vi.mock('../../utils/geolocation', () => ({ currentLocationIfEnabled: vi.fn().mockResolvedValue(null) }));
 vi.mock('../../services/hrService', () => ({
-  default: { getTodayAttendance: vi.fn(), checkIn: vi.fn(), checkOut: vi.fn(), getMyAttendance: vi.fn(), getAttendanceReport: vi.fn(), correctAttendance: vi.fn(), getMyLeave: vi.fn() }
+  default: { getTodayAttendance: vi.fn(), checkIn: vi.fn(), checkOut: vi.fn(), getMyAttendance: vi.fn(), getAttendanceReport: vi.fn(), correctAttendance: vi.fn(), deleteAttendance: vi.fn(), getMyLeave: vi.fn() }
 }));
 
 import hrService from '../../services/hrService';
@@ -93,6 +93,22 @@ describe('an Admin', () => {
     });
     show();
     expect(await screen.findByText('Late by 1h 25m')).toBeInTheDocument();
+  });
+
+  it('can delete an attendance record from the team report after confirming', async () => {
+    hrService.getAttendanceReport.mockResolvedValue({
+      success: true,
+      data: [{ _id: 'r3', date: '2026-12-21', status: 'present', user: { firstName: 'Jitesh', lastName: 'Test' }, checkIn: { time: '2026-12-21T10:25:00Z' }, checkOut: { time: '2026-12-21T12:20:00Z' } }]
+    });
+    hrService.deleteAttendance.mockResolvedValue({ success: true, data: { _id: 'r3' } });
+    show();
+    expect(await screen.findByText('Jitesh Test')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: /delete attendance for jitesh test/i }));
+    expect(await screen.findByText('Delete attendance record?')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /^delete$/i }));
+    await waitFor(() => expect(hrService.deleteAttendance).toHaveBeenCalledWith('r3'));
+    await waitFor(() => expect(screen.queryByText('Jitesh Test')).not.toBeInTheDocument());
   });
 });
 
