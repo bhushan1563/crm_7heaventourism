@@ -23,7 +23,11 @@ const chatMessageSchema = new mongoose.Schema(
         size: { type: Number, required: true }
       }
     ],
-    readBy: [{ user: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }, at: { type: Date, default: Date.now } }]
+    readBy: [{ user: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }, at: { type: Date, default: Date.now } }],
+    // Soft delete: the sender can remove their own message. The encrypted content stays in place for Admin audit;
+    // everyone else just sees "Message deleted" (see decryptMessage in chatController.js).
+    deletedAt: { type: Date, default: null },
+    deletedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null }
   },
   { timestamps: true }
 );

@@ -254,7 +254,7 @@ const AdminDashboard = ({ me }) => {
             {trackedEmployees.length > 0 && <StatusDonut counts={attendanceCounts} title="Today's attendance breakdown" />}
             <div className="hr-checkin-list">
               {trackedEmployees.length === 0 ? (
-                <p className="hr-soon-tag">No employees yet</p>
+                <div className="hr-panel-empty"><p className="hr-soon-tag">No employees yet</p></div>
               ) : (
                 trackedEmployees.map((e) => {
                   const r = byUser[String(e._id)];

@@ -7,6 +7,10 @@ import {
   listMessages,
   sendMessage,
   markThreadRead,
+  deleteMessage,
+  removeThreadForMe,
+  setThreadMuted,
+  updateThread,
   adminListThreads,
   adminListMessages,
   listChatPeople
@@ -22,6 +26,12 @@ router.get('/threads/:id/messages', checkRights('hr_chat', 'canRead'), listMessa
 router.post('/threads/:id/messages', checkRights('hr_chat', 'canCreate'), sendMessage);
 // Marking messages read is a read-side action (it never changes what anyone wrote) - see EXCEPTIONS in routes-rights.test.js.
 router.patch('/threads/:id/read', checkRights('hr_chat', 'canRead'), markThreadRead);
+// Self-service actions on one's own message/conversation - no rights tag (see NO_RIGHTS_TAG in routes-rights.test.js).
+router.delete('/threads/:id/messages/:messageId', deleteMessage);
+router.delete('/threads/:id', removeThreadForMe);
+router.patch('/threads/:id/mute', setThreadMuted);
+// Renaming/managing a group one already belongs to needs only the right to use chat at all - see EXCEPTIONS.
+router.patch('/threads/:id', checkRights('hr_chat', 'canCreate'), updateThread);
 
 // Admin audit: every thread, decrypted - a deliberate, explicit grant separate from ordinary chat access.
 router.get('/admin/threads', checkRights('hr_chat_admin', 'canUpdate'), adminListThreads);

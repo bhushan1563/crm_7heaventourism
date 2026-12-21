@@ -61,7 +61,10 @@ const NO_RIGHTS_TAG = {
   'notifications PATCH /read-all': 'a person marks all of their own notifications read',
   'notifications POST /push-subscribe': 'a person registers push for their own account',
   'notifications DELETE /push-subscribe': 'a person removes push from their own account',
-  'dailyTasks PATCH /:id/status': "guarded in the controller: the task's own assignee, or an Admin - not a role-based right (see dailyTaskController.js)"
+  'dailyTasks PATCH /:id/status': "guarded in the controller: the task's own assignee, or an Admin - not a role-based right (see dailyTaskController.js)",
+  'chat DELETE /threads/:id/messages/:messageId': 'a person deletes their own chat message',
+  'chat DELETE /threads/:id': 'a person removes a conversation from their own list, or leaves a group they belong to',
+  'chat PATCH /threads/:id/mute': 'a person mutes or unmutes their own notifications for a conversation they are in'
 };
 
 // What each kind of request needs. Anything outside this table is a deliberate exception that has to be written down here.
@@ -80,7 +83,8 @@ const EXCEPTIONS = {
   'chat PATCH /threads/:id/read': 'marking messages read never changes what anyone wrote, so it only needs hr_chat.canRead',
   'chat GET /admin/threads': 'auditing every conversation is a separate, explicit grant (hr_chat_admin.canUpdate)',
   'chat GET /admin/threads/:id/messages': 'same',
-  'dailyTasks GET /': 'every task of every person is for administrators (hr_tasks.canUpdate)'
+  'dailyTasks GET /': 'every task of every person is for administrators (hr_tasks.canUpdate)',
+  'chat PATCH /threads/:id': 'renaming or managing a group chat you belong to only needs hr_chat.canCreate, the same right used to start one'
 };
 
 const routesOf = async () => {

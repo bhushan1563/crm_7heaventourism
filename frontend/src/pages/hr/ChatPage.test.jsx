@@ -10,7 +10,10 @@ vi.mock('../../context/ToastContext', () => ({ useToast: () => ({ showToast: h.s
 vi.mock('../../services/api', () => ({ getErrorMessage: (e, fallback) => e?.message || fallback, default: {} }));
 vi.mock('../../services/socket', () => ({ getSocket: vi.fn(() => null) }));
 vi.mock('../../services/hrService', () => ({
-  default: { listThreads: vi.fn(), listMessages: vi.fn(), sendMessage: vi.fn(), markThreadRead: vi.fn(), listChatPeople: vi.fn(), createThread: vi.fn() }
+  default: {
+    listThreads: vi.fn(), listMessages: vi.fn(), sendMessage: vi.fn(), markThreadRead: vi.fn(), listChatPeople: vi.fn(), createThread: vi.fn(),
+    deleteMessage: vi.fn(), removeThread: vi.fn(), setThreadMuted: vi.fn(), updateThread: vi.fn()
+  }
 }));
 
 import hrService from '../../services/hrService';
@@ -20,11 +23,17 @@ const show = () => render(<MemoryRouter><ChatPage /></MemoryRouter>);
 
 const thread = { _id: 't1', type: 'direct', participants: [{ _id: 'u1', firstName: 'Asha', lastName: 'Rao' }, { _id: 'u2', firstName: 'Raj', lastName: 'Shah' }], lastMessagePreview: 'Hi', unreadCount: 0 };
 const message = { _id: 'm1', thread: 't1', sender: { _id: 'u2' }, senderName: 'Raj Shah', text: 'Hi', createdAt: new Date().toISOString() };
+const groupThread = {
+  _id: 'g1', type: 'group', name: 'Ops team',
+  participants: [{ _id: 'u1', firstName: 'Asha', lastName: 'Rao' }, { _id: 'u2', firstName: 'Raj', lastName: 'Shah' }],
+  lastMessagePreview: 'Hi', unreadCount: 0
+};
 
 beforeEach(() => {
   for (const fn of Object.values(hrService)) fn.mockReset();
   h.showToast.mockReset();
   hrService.markThreadRead.mockResolvedValue({ success: true });
+  vi.spyOn(window, 'confirm').mockReturnValue(true);
 });
 afterEach(cleanup);
 
@@ -74,5 +83,72 @@ describe('the chat page', () => {
     await waitFor(() => expect(h.showToast).toHaveBeenCalledWith('Please complete HR onboarding and get verified before using chat.', 'error'));
     // the conversation screen never opens, since nothing was created
     expect(screen.getByRole('button', { name: /start chat/i })).toBeInTheDocument();
+  });
+
+  it('deletes a message I sent, and shows "Message deleted." in its place', async () => {
+    const mine = { ...message, _id: 'm2', sender: { _id: 'u1' }, senderName: 'Asha Rao', text: 'oops' };
+    hrService.listThreads.mockResolvedValue({ success: true, data: [thread] });
+    hrService.listMessages.mockResolvedValue({ success: true, data: [mine] });
+    hrService.deleteMessage.mockResolvedValue({ success: true, data: { _id: 'm2', deletedAt: new Date().toISOString() } });
+    show();
+    expect(await screen.findByText('oops')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /delete message/i }));
+    await waitFor(() => expect(hrService.deleteMessage).toHaveBeenCalledWith('t1', 'm2'));
+    expect(await screen.findByText('Message deleted.')).toBeInTheDocument();
+    expect(screen.queryByText('oops')).not.toBeInTheDocument();
+  });
+
+  it('mutes and unmutes a conversation from the options menu', async () => {
+    hrService.listThreads.mockResolvedValue({ success: true, data: [thread] });
+    hrService.listMessages.mockResolvedValue({ success: true, data: [] });
+    hrService.setThreadMuted.mockResolvedValue({ success: true, data: { muted: true } });
+    show();
+    await screen.findAllByText('Raj Shah');
+    await userEvent.click(screen.getByRole('button', { name: /conversation options/i }));
+    await userEvent.click(screen.getByRole('button', { name: /mute notifications/i }));
+    await waitFor(() => expect(hrService.setThreadMuted).toHaveBeenCalledWith('t1', true));
+  });
+
+  it('renames a group from the options menu', async () => {
+    hrService.listThreads.mockResolvedValue({ success: true, data: [groupThread] });
+    hrService.listMessages.mockResolvedValue({ success: true, data: [] });
+    hrService.updateThread.mockResolvedValue({ success: true, data: { ...groupThread, name: 'Ops squad' } });
+    show();
+    await screen.findAllByText('Ops team');
+    await userEvent.click(screen.getByRole('button', { name: /conversation options/i }));
+    await userEvent.click(screen.getByRole('button', { name: /rename group/i }));
+    const input = screen.getByDisplayValue('Ops team');
+    await userEvent.clear(input);
+    await userEvent.type(input, 'Ops squad');
+    await userEvent.click(screen.getByRole('button', { name: /save/i }));
+    await waitFor(() => expect(hrService.updateThread).toHaveBeenCalledWith('g1', { name: 'Ops squad' }));
+  });
+
+  it('leaves a group, and the conversation closes', async () => {
+    hrService.listThreads.mockResolvedValue({ success: true, data: [groupThread] });
+    hrService.listMessages.mockResolvedValue({ success: true, data: [] });
+    hrService.removeThread.mockResolvedValue({ success: true, message: 'You left the group.' });
+    show();
+    await screen.findAllByText('Ops team');
+    await userEvent.click(screen.getByRole('button', { name: /conversation options/i }));
+    await userEvent.click(screen.getByRole('button', { name: /leave group/i }));
+    await waitFor(() => expect(hrService.removeThread).toHaveBeenCalledWith('g1'));
+    expect(await screen.findByText('No conversations yet.')).toBeInTheDocument();
+  });
+
+  it('adds and removes group members from the manage-members panel', async () => {
+    hrService.listThreads.mockResolvedValue({ success: true, data: [groupThread] });
+    hrService.listMessages.mockResolvedValue({ success: true, data: [] });
+    hrService.listChatPeople.mockResolvedValue({ success: true, data: [{ _id: 'u2', firstName: 'Raj', lastName: 'Shah' }, { _id: 'u3', firstName: 'Vera', lastName: 'Lobo' }] });
+    const updated = { ...groupThread, participants: [...groupThread.participants, { _id: 'u3', firstName: 'Vera', lastName: 'Lobo' }] };
+    hrService.updateThread.mockResolvedValue({ success: true, data: updated });
+    show();
+    await screen.findAllByText('Ops team');
+    await userEvent.click(screen.getByRole('button', { name: /conversation options/i }));
+    await userEvent.click(screen.getByRole('button', { name: /manage members/i }));
+    await userEvent.click(screen.getByRole('button', { name: /add people/i }));
+    await userEvent.click(await screen.findByText('Vera Lobo'));
+    await userEvent.click(screen.getByRole('button', { name: /add selected/i }));
+    await waitFor(() => expect(hrService.updateThread).toHaveBeenCalledWith('g1', { addParticipantIds: ['u3'] }));
   });
 });

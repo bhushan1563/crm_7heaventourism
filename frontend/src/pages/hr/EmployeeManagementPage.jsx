@@ -240,7 +240,7 @@ export const EmployeeManagementPage = () => {
                     <span className={`hr-status-chip ${HR_STATUS_TAG[row.hrStatus]}`}>{HR_STATUS_LABEL[row.hrStatus]}</span>
                   </button>
                 ))}
-                {filtered.length === 0 && <p className="hr-soon-tag">No employees match that search.</p>}
+                {filtered.length === 0 && <div className="hr-panel-empty" style={{ gridColumn: '1 / -1' }}><p className="hr-soon-tag">No employees match that search.</p></div>}
               </div>
             ) : (
               <div className="table-container">
