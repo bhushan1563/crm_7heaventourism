@@ -73,3 +73,15 @@ migration is needed or has to be undone.
 ## Limits
 Background delivery depends on the browser, the phone's battery/notification settings and the push provider (Google/Apple/Mozilla);
 it is usually within seconds but is not guaranteed. Live delivery while the app is open is near-instant.
+
+## Testing it yourself
+
+* `npm test` - unit, property-based (random senders/texts over real socket connections) and database integration tests.
+* `node scripts/e2e-live.mjs` - real Chrome browsers (a desktop and a phone-sized one, each its own login) against the real
+  backend and a throwaway database, with the production build behind a proxy that refuses WebSocket upgrades (like nginx
+  without the Upgrade headers). Build first: `cd frontend && npx vite build`. Needs Chrome (`CHROME_PATH` if not found).
+  It checks: live delivery, popups on the HR dashboard, read ticks, typing, replies, previews, unread badge, no duplicates, two
+  sessions of one person, network loss and recovery, group chat vs an outsider, announcement and onboarding popups, the phone
+  chat layout, and that every HR page renders for an Admin and for an employee.
+* Not covered by any automated test: a real phone, and system notifications while the browser is closed or the phone is locked
+  (they need the push keys and a physical device - see "Push" above).

@@ -1,0 +1,265 @@
+// Real-browser end-to-end test of live chat + notifications + the HR module.
+//   Build the app first (cd frontend && npx vite build), then:   node scripts/e2e-live.mjs [full|smoke] [path/to/dist]
+// Needs Chrome (set CHROME_PATH if it is not in a standard place). Uses a throwaway in-memory database; nothing real is touched.
+// What it does: real backend + real DB, production bundle served by a proxy that (like nginx without the Upgrade headers)
+// refuses WebSocket upgrades, and real Chrome browsers driven over the DevTools protocol.
+// (original note:) End-to-end: real backend + real DB, production bundle served by a proxy that (like nginx without the Upgrade headers)
+// refuses WebSocket upgrades, and real Chrome browsers driven over the DevTools protocol.
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { createRequire } from 'node:module';
+import os from 'node:os';
+import { fileURLToPath } from 'node:url';
+const require = createRequire(import.meta.url);
+const WebSocket = require('ws');
+
+const MODE = process.argv[2] || 'full'; // 'smoke' = just "does a live message arrive?", 'full' = everything
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const DIST = path.resolve(process.argv[3] || path.join(HERE, '../frontend/dist'));
+const CHROME = process.env.CHROME_PATH || [
+  'C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
+  '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+].find((p) => fs.existsSync(p));
+if (!CHROME) throw new Error('Chrome not found - set CHROME_PATH');
+const log = (...a) => console.log(...a);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const until = async (label, fn, ms = 8000) => {
+  const t0 = Date.now();
+  while (Date.now() - t0 < ms) { try { const v = await fn(); if (v) return Date.now() - t0; } catch { /* retry */ } await sleep(80); }
+  throw new Error(`TIMEOUT waiting for: ${label}`);
+};
+
+const { startDbApp, fakeImage, photoForm, mediaPath } = await import(new URL('../backend/test/integration/helpers-db.js', import.meta.url).href);
+const app = await startDbApp();
+const { initIO, getIO } = await import(new URL('../backend/src/realtime/io.js', import.meta.url).href);
+initIO(app.server);
+const target = new URL(app.base);
+
+// ---- the "nginx": serves the production bundle, proxies /api /media /socket.io, drops Upgrade/Connection headers
+const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.json': 'application/json' };
+const proxy = http.createServer((req, res) => {
+  if (/^\/(api|media|socket\.io)/.test(req.url)) {
+    const headers = { ...req.headers }; delete headers.upgrade; delete headers.connection;
+    const up = http.request({ host: target.hostname, port: target.port, path: req.url, method: req.method, headers }, (r) => { res.writeHead(r.statusCode, r.headers); r.pipe(res); });
+    up.on('error', () => res.destroy()); req.pipe(up); return;
+  }
+  let file = path.join(DIST, decodeURIComponent(req.url.split('?')[0]));
+  if (!file.startsWith(DIST) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) file = path.join(DIST, 'index.html');
+  res.writeHead(200, { 'Content-Type': mime[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
+  fs.createReadStream(file).pipe(res);
+});
+proxy.on('upgrade', (req, socket) => socket.destroy());
+await new Promise((r) => proxy.listen(0, '127.0.0.1', r));
+const BASE = `http://127.0.0.1:${proxy.address().port}`;
+
+// ---- people + a conversation
+const mk = (role, firstName) => app.makeUser(role, { hrStatus: 'verified', firstName, lastName: 'Tester' });
+const A = await mk('Sales', 'Asha');
+const B = await mk('Ops', 'Bhavna');
+const C = await mk('Sales', 'Chetan');
+const api = (p, o) => app.call(`/api/hr/chat${p}`, o);
+const thread = (await api('/threads', { method: 'POST', token: A.token, json: { participantIds: [String(B.user._id)] } })).body.data;
+const TID = String(thread._id);
+
+// ---- Chrome via CDP
+let nextPort = 9400;
+const browsers = [];
+async function launch(width, height) {
+  const port = nextPort++;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-chrome-'));
+  const proc = spawn(CHROME, ['--headless=new', '--disable-gpu', '--no-sandbox', '--no-first-run', `--remote-debugging-port=${port}`, '--remote-allow-origins=*', `--user-data-dir=${dir}`, `--window-size=${width},${height}`, 'about:blank'], { stdio: 'ignore' });
+  browsers.push(proc);
+  await until('chrome up', async () => (await fetch(`http://127.0.0.1:${port}/json/version`)).ok, 15000);
+  return { port, proc };
+}
+async function openPage(port, url = 'about:blank') {
+  const t = await (await fetch(`http://127.0.0.1:${port}/json/new?${encodeURIComponent(url)}`, { method: 'PUT' })).json();
+  const ws = new WebSocket(t.webSocketDebuggerUrl);
+  await new Promise((r) => ws.on('open', r));
+  let id = 0; const pending = new Map(); const consoleMsgs = [];
+  ws.on('message', (m) => {
+    const d = JSON.parse(m);
+    if (d.id && pending.has(d.id)) { pending.get(d.id)(d); pending.delete(d.id); }
+    if (d.method === 'Runtime.consoleAPICalled') consoleMsgs.push(`${d.params.type}: ${d.params.args.map((a) => a.value ?? a.description).join(' ')}`);
+  });
+  const send = (method, params = {}) => new Promise((r) => { const i = ++id; pending.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
+  await send('Runtime.enable'); await send('Page.enable'); await send('Network.enable');
+  const page = {
+    consoleMsgs,
+    async eval(expr) { const r = await send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }); if (r.result?.exceptionDetails) throw new Error(r.result.exceptionDetails.text + ' ' + (r.result.exceptionDetails.exception?.description || '')); return r.result?.result?.value; },
+    async goto(u) { await send('Page.navigate', { url: u }); await sleep(300); await until('page ready', async () => (await page.eval('document.readyState')) === 'complete', 15000); },
+    async login(user, u) {
+      await page.goto(`${BASE}/login`);
+      await page.eval(`localStorage.setItem('7heaven_token', ${JSON.stringify(user.token)}); localStorage.setItem('7heaven_user', ${JSON.stringify(JSON.stringify({ _id: String(user.user._id), firstName: user.user.firstName, lastName: user.user.lastName, email: user.user.email, role: user.user.role, hrStatus: 'verified' }))}); true`);
+      await page.goto(u);
+    },
+    text: () => page.eval('document.body.innerText'),
+    async type(selector, value) { await page.eval(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); el.focus(); return true; })()`); await send('Input.insertText', { text: value }); },
+    click: (js) => page.eval(js),
+    offline: (off) => send('Network.emulateNetworkConditions', { offline: off, latency: 0, downloadThroughput: -1, uploadThroughput: -1 }),
+    close: () => { try { ws.close(); } catch { /* */ } }
+  };
+  return page;
+}
+
+const results = [];
+// A fresh, isolated browser per person (tabs of one Chrome profile share localStorage, so two users must never share one).
+async function session(user, url, w = 1200, h = 800) { const b = await launch(w, h); const p = await openPage(b.port); await p.login(user, url); return p; }
+const check = (name, ok, extra = '') => { results.push([name, ok]); log(`${ok ? 'PASS' : 'FAIL'}  ${name}${extra ? '  - ' + extra : ''}`); };
+const sockets = () => [...getIO().of('/').sockets.values()];
+const transports = () => sockets().map((s) => s.conn.transport.name).join(',');
+
+try {
+  const bA = await launch(1200, 800);
+  const bB = await launch(390, 800); // B is on a phone-sized screen
+  const pa = await openPage(bA.port); const pb = await openPage(bB.port);
+  await pa.login(A, `${BASE}/hr/chat/${TID}`);
+  await pb.login(B, `${BASE}/hr`);
+  await sleep(2500);
+  log(`live connections on the server: ${sockets().length} (transport: ${transports() || 'none'})`);
+  const connected = sockets().length >= 2;
+  check('both browsers have an authenticated live connection', connected, `${sockets().length} of 2`);
+  if (!connected) { log('console(A):', pa.consoleMsgs.filter((m) => /Live updates|socket|error/i.test(m)).slice(0, 3).join(' | ')); }
+
+  // --- A sends through the real UI; B (on the HR dashboard, phone width) must see it without a refresh
+  await pa.eval('window.__noReload = 1; true'); await pb.eval('window.__noReload = 1; true');
+  await pa.type('input[placeholder="Write a message…"]', 'Hello Bhavna, are you free?');
+  const t0 = Date.now();
+  await pa.click(`document.querySelector('button[aria-label="Send message"]').click(); true`);
+  let arrived = false;
+  try { await until('popup on B', async () => (await pb.eval(`document.querySelector('.hr-popup') ? document.querySelector('.hr-popup').innerText : ''`)).includes('Hello Bhavna'), 6000); arrived = true; } catch { /* */ }
+  check('B receives A\'s message instantly on the HR dashboard (popup, no refresh)', arrived, arrived ? `${Date.now() - t0} ms` : 'no popup within 6s');
+  if (MODE === 'smoke') { log('B console:', pb.consoleMsgs.filter((m) => /Live updates/.test(m)).join(' | ') || '(none)'); throw new Error('__done'); }
+  const badge = await pb.eval(`document.querySelector('.hr-bell-badge') ? document.querySelector('.hr-bell-badge').innerText : ''`);
+  check('B\'s bell shows an unread count', badge === '1', `badge="${badge}"`);
+
+  // --- B taps View: lands in the conversation (phone layout), message there, popup and bell cleared
+  await pb.click(`document.querySelector('.hr-popup .btn-primary').click(); true`);
+  await until('B in chat', async () => (await pb.eval('location.pathname')) === `/hr/chat/${TID}`);
+  await until('message in B chat', async () => (await pb.text()).includes('Hello Bhavna'));
+  check('View opens the right conversation, in the phone chat layout', await pb.eval(`!!document.querySelector('.hr-chat-layout.is-chat-open')`));
+  await sleep(800);
+  check('reading it clears the bell on B', (await pb.eval(`document.querySelector('.hr-bell-badge') ? 'badge' : 'none'`)) === 'none');
+  check('A\'s ticks turn read (blue) without a refresh', await until('ticks', async () => (await pa.text()).includes('✓✓'), 6000).then(() => true).catch(() => false));
+
+  // --- typing indicator B -> A
+  await pb.type('input[placeholder="Write a message…"]', 'Yes, give me');
+  check('A sees "typing…" while B types', await until('typing', async () => (await pa.text()).includes('typing…'), 5000).then(() => true).catch(() => false));
+
+  // --- B replies; A sees it instantly in the open conversation + the sidebar preview + no duplicate
+  await pb.click(`document.querySelector('button[aria-label="Send message"]').click(); true`);
+  const t1 = Date.now();
+  const gotReply = await until('reply on A', async () => (await pa.text()).includes('Yes, give me'), 5000).then(() => true).catch(() => false);
+  check('A receives B\'s reply instantly (no refresh)', gotReply, gotReply ? `${Date.now() - t1} ms` : '');
+  const previewOf = () => pa.eval(`[...document.querySelectorAll('.hr-chat-thread-preview')].map((e) => e.innerText).join('|')`);
+  const previewMs = await until('preview', async () => (await previewOf()).includes('Yes, give me'), 4000).catch(() => -1); // the list refreshes right after the message lands
+  check('A\'s conversation list preview updated', previewMs >= 0, `${await previewOf()} (${previewMs} ms after the message)`);
+  const dupes = ((await pa.text()).match(/Yes, give me/g) || []).length;
+  check('no duplicate message', dupes >= 1 && (await pa.eval(`[...document.querySelectorAll('.hr-chat-bubble-text')].filter((e) => e.innerText.includes('Yes, give me')).length`)) === 1);
+
+  // --- a second session of B (another tab) receives live too
+  const pb2 = await session(B, `${BASE}/hr/chat/${TID}`); await sleep(2000);
+  await api(`/threads/${TID}/messages`, { method: 'POST', token: A.token, json: { text: 'second-device check' } });
+  check('a second logged-in session of B also receives it live', await until('B2', async () => (await pb2.text()).includes('second-device check'), 5000).then(() => true).catch(() => false));
+  check('...and so does B\'s first session', await until('B1', async () => (await pb.text()).includes('second-device check'), 5000).then(() => true).catch(() => false));
+
+  // --- network loss + recovery: B goes offline, A sends, B comes back, the missed message appears by itself
+  await pb.offline(true); await sleep(1500);
+  await api(`/threads/${TID}/messages`, { method: 'POST', token: A.token, json: { text: 'sent while B was offline' } });
+  await sleep(1500);
+  check('while offline B does not have it yet', !(await pb.text()).includes('sent while B was offline'));
+  await pb.offline(false);
+  const rec = await until('recovered', async () => (await pb.text()).includes('sent while B was offline'), 20000).then((ms) => ms).catch(() => -1);
+  check('after reconnecting B recovers the missed message by itself', rec >= 0, rec >= 0 ? `${rec} ms after the network returned` : 'not recovered in 20s');
+  check('no page reload happened anywhere', (await pa.eval('window.__noReload')) === 1 && (await pb.eval('window.__noReload')) === 1);
+
+  // --- B on the dashboard again, A sends: in-app popup shows sender
+  await pb.goto(`${BASE}/hr`); await sleep(2500);
+  await api(`/threads/${TID}/messages`, { method: 'POST', token: A.token, json: { text: 'popup check' } });
+  const pop = await until('popup2', async () => (await pb.eval(`document.querySelector('.hr-popup') ? document.querySelector('.hr-popup').innerText : ''`)).includes('popup check'), 6000).then(() => true).catch(() => false);
+  check('popup while on the HR dashboard shows the message', pop);
+  const popText = await pb.eval(`document.querySelector('.hr-popup') ? document.querySelector('.hr-popup').innerText.replace(/\\n/g, ' / ') : ''`);
+  check('popup names the sender', /Asha/.test(popText), popText);
+
+  // ====================== more scenarios ======================
+  // --- popup geometry on the phone-sized browser: inside the screen, under the header, readable
+  await pb.goto(`${BASE}/hr`); await sleep(2500);
+  await api(`/threads/${TID}/messages`, { method: 'POST', token: A.token, json: { text: 'geometry check' } });
+  await until('popup3', async () => (await pb.eval(`!!document.querySelector('.hr-popup')`)), 6000);
+  const rect = await pb.eval(`(() => { const r = document.querySelector('.hr-popup').getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom, w: window.innerWidth }; })()`);
+  check('on a phone the popup fits inside the screen width', rect.l >= 0 && rect.r <= rect.w, JSON.stringify(rect));
+  check('...and sits below the header', rect.t >= 56, `top=${rect.t}`);
+  const dismissOk = await pb.eval(`(() => { document.querySelector('.hr-popup-close').click(); return true; })()`) && await until('dismissed', async () => !(await pb.eval(`!!document.querySelector('.hr-popup')`)), 3000).then(() => true).catch(() => false);
+  check('Dismiss removes the popup without opening the chat', dismissOk && (await pb.eval('location.pathname')) === '/hr');
+  await pb.eval('window.__noReload = 1; true');
+
+  // --- phone chat layout: list -> conversation -> back
+  await pb.goto(`${BASE}/hr/chat`); await sleep(1500);
+  check('phone: chat opens on the conversation LIST', await pb.eval(`!!document.querySelector('.hr-chat-layout:not(.is-chat-open)') && !document.querySelector('.hr-chat-conversation').offsetParent`));
+  await pb.eval(`document.querySelector('.hr-chat-thread-row').click(); true`); await sleep(500);
+  check('phone: tapping a conversation shows only the conversation', await pb.eval(`!!document.querySelector('.hr-chat-layout.is-chat-open') && !!document.querySelector('.hr-chat-conversation').offsetParent && !document.querySelector('.hr-chat-threads').offsetParent`));
+  await pb.eval(`document.querySelector('.hr-chat-back').click(); true`); await sleep(400);
+  check('phone: the back arrow returns to the list', await pb.eval(`!document.querySelector('.hr-chat-layout.is-chat-open')`));
+
+  // --- group chat: members get it live, an outsider's browser does not
+  const D = await mk('Ops', 'Divya');
+  const grp = (await api('/threads', { method: 'POST', token: A.token, json: { type: 'group', name: 'Ops floor', participantIds: [String(B.user._id), String(C.user._id)] } })).body.data;
+  const pc = await session(C, `${BASE}/hr`);
+  const pd = await session(D, `${BASE}/hr/chat`);
+  await pb.goto(`${BASE}/hr`); await sleep(2500);
+  await api(`/threads/${grp._id}/messages`, { method: 'POST', token: A.token, json: { text: 'group-wide announcement' } });
+  const popC = await until('group popup C', async () => (await pc.eval(`document.querySelector('.hr-popup') ? document.querySelector('.hr-popup').innerText : ''`)).includes('group-wide announcement'), 6000).then(() => true).catch(() => false);
+  check('group message pops up live for member C', popC);
+  const popB = await until('group popup B', async () => (await pb.eval(`document.querySelector('.hr-popup') ? document.querySelector('.hr-popup').innerText : ''`)).includes('group-wide announcement'), 6000).then(() => true).catch(() => false);
+  check('group message pops up live for member B (phone)', popB);
+  const popText2 = await pc.eval(`document.querySelector('.hr-popup') ? document.querySelector('.hr-popup').innerText : ''`);
+  check('group popup shows the group name', /Ops floor/.test(popText2), popText2.replace(/\n/g, ' / '));
+  await sleep(800);
+  check('an outsider sees nothing: no popup, no bell, no group', !(await pd.eval(`!!document.querySelector('.hr-popup')`)) && !(await pd.eval(`!!document.querySelector('.hr-bell-badge')`)) && !(await pd.text()).includes('Ops floor') && !(await pd.text()).includes('group-wide'));
+
+  // --- other HR events live: announcement -> employee popup; onboarding submission -> admin popup + sidebar badge
+  const Admin = await app.makeUser('Admin', { firstName: 'Meera', lastName: 'Admin' });
+  const pAdmin = await session(Admin, `${BASE}/hr`);
+  await pb.goto(`${BASE}/hr`); await sleep(2500);
+  await app.call('/api/hr/announcements', { method: 'POST', token: Admin.token, json: { title: 'Office closed Friday', body: 'Diwali holiday.' } });
+  check('an announcement pops up live for an employee', await until('announce popup', async () => (await pb.eval(`document.querySelector('.hr-popup') ? document.querySelector('.hr-popup').innerText : ''`)).includes('Office closed Friday'), 6000).then(() => true).catch(() => false));
+
+  const E = await app.makeUser('Sales', { firstName: 'Esha', lastName: 'Newjoiner' });
+  const up = async () => (await app.call(mediaPath('hr_onboarding'), { method: 'POST', token: E.token, form: photoForm({ image: fakeImage.jpeg(800, 600, 1000) }) })).body.data.token;
+  const docs = { aadharDocToken: await up(), panDocToken: await up(), educationDocToken: await up() };
+  const submit = (await app.call('/api/hr/onboarding', { method: 'POST', token: E.token, json: { aadharNumber: '2345 6789 0124', panNumber: 'ABCDE1234F', personalEmail: 'esha@example.com', mobile: '9876543210', parentsMobile: '9876500000', bloodGroup: 'O+', currentAddress: '123 Main Street, Mumbai', ...docs } })).body;
+  check('(setup) a new employee submits onboarding', submit.success === true, submit.message || '');
+  const adminPop = await until('admin popup', async () => (await pAdmin.eval(`document.querySelector('.hr-popup') ? document.querySelector('.hr-popup').innerText : ''`)).includes('onboarding'), 6000).then(() => true).catch(() => false);
+  check('the Admin gets a live popup for the new onboarding submission', adminPop);
+  check('the Admin sidebar shows the waiting count on "Onboarding"', await until('badge', async () => (await pAdmin.eval(`(document.querySelector('.sidebar-count-badge') || {}).innerText`)) === '1', 6000).then(() => true).catch(() => false));
+  await pAdmin.goto(`${BASE}/hr/onboarding`); await sleep(1500);
+  check('the Onboarding page lists the new person as New', (await pAdmin.text()).includes('Esha') && (await pAdmin.text()).includes('New'));
+  const pe = await session(E, `${BASE}/hr`); await sleep(2500);
+  await pAdmin.eval(`[...document.querySelectorAll('button')].find((b) => b.innerText.trim() === 'Approve').click(); true`);
+  check('approving notifies the employee live', await until('verified popup', async () => (await pe.eval(`document.querySelector('.hr-popup') ? document.querySelector('.hr-popup').innerText : ''`)).includes('verified'), 6000).then(() => true).catch(() => false));
+
+  // --- the whole HR module: every page for an Admin and for an employee renders, with no 404 / crash / console errors
+  const routesAdmin = ['/hr', '/hr/onboarding', '/hr/attendance', '/hr/leave', '/hr/tasks', '/hr/employees', '/hr/payroll', '/hr/reports', '/hr/announcements', '/hr/chat', '/hr/chat-audit', '/hr/settings'];
+  const routesEmployee = ['/hr', '/hr/attendance', '/hr/leave', '/hr/tasks', '/hr/payroll', '/hr/reports', '/hr/announcements', '/hr/chat'];
+  for (const [who, page, routes] of [['Admin', pAdmin, routesAdmin], ['Employee (phone)', pb, routesEmployee]]) {
+    for (const route of routes) {
+      page.consoleMsgs.length = 0;
+      await page.goto(`${BASE}${route}`);
+      await until('page finished loading', async () => !/Verifying security|Loading/.test((await page.text()).slice(0, 400)), 12000).catch(() => {});
+      await sleep(600);
+      const body = await page.text();
+      const bad = /Return to Dashboard|Something went wrong|Cannot read|is not defined|Unexpected token/.test(body) || body.trim().length < 40;
+      const errs = page.consoleMsgs.filter((m) => m.startsWith('error') && !/Failed to load resource/.test(m));
+      check(`${who}: ${route} renders`, !bad && errs.length === 0, bad ? body.slice(0, 80).replace(/\n/g, ' ') : errs.length ? errs[0].slice(0, 120) : '');
+    }
+  }
+} catch (e) {
+  if (e.message !== '__done') { log('ABORTED:', e.message); results.push(['harness completed', false]); }
+} finally {
+  log(`\n${results.filter((r) => r[1]).length}/${results.length} checks passed`);
+  browsers.forEach((b) => b.kill());
+  await sleep(500);
+  process.exit(results.every((r) => r[1]) ? 0 : 1);
+}
