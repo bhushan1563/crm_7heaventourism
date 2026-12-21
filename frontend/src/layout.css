@@ -1031,3 +1031,27 @@ html.app-shell-active body {
   /* A back arrow and the menu button together crowd a 360px header; the menu button is enough on the HR home. */
   .navbar-user-caret { display: none; }
 }
+
+/* ---------- First-open setup screen (install + notifications + location) ---------- */
+.setup-gate {
+  position: fixed; inset: 0; z-index: 10050; overflow-y: auto; -webkit-overflow-scrolling: touch;
+  background: var(--bg-primary, #f3f4f8); padding: calc(16px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom));
+  display: flex; align-items: flex-start; justify-content: center;
+}
+.setup-card { width: 100%; max-width: 460px; display: flex; flex-direction: column; gap: 14px; margin: auto 0; }
+.setup-logo { width: 64px; height: 64px; object-fit: contain; align-self: center; }
+.setup-card h1 { margin: 0; text-align: center; font-size: 1.35rem; color: var(--text-primary); }
+.setup-lead { margin: 0; text-align: center; font-size: 0.9rem; color: var(--text-secondary); }
+.setup-step { background: var(--surface); border: 1px solid var(--border-color); border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+.setup-step p { margin: 0; font-size: 0.88rem; color: var(--text-secondary); line-height: 1.45; }
+.setup-step .btn { width: 100%; min-height: 46px; justify-content: center; }
+.setup-step-head { display: flex; align-items: center; gap: 8px; color: var(--text-primary); }
+.setup-step-head strong { flex: 1 1 auto; font-size: 1rem; }
+.setup-chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border-radius: 999px; font-size: 0.72rem; font-weight: 700; }
+.setup-chip.is-ok { background: var(--chip-green-bg); color: var(--chip-green-fg); }
+.setup-chip.is-bad { background: var(--chip-red-bg); color: var(--chip-red-fg); }
+.setup-chip.is-need { background: var(--chip-amber-bg); color: var(--chip-amber-fg); }
+.setup-chip.is-info { background: var(--chip-blue-bg); color: var(--chip-blue-fg); }
+.setup-link { font-size: 0.82rem; text-align: center; color: var(--primary, #2563EB); }
+.setup-continue { min-height: 50px; justify-content: center; font-size: 1rem; }
+.setup-foot { margin: 0; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 0.78rem; color: var(--text-secondary); text-align: center; }

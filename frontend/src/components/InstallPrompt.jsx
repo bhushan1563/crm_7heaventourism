@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Download, X } from 'lucide-react';
+import { getInstallEvent, onInstallEvent, promptInstall } from '../utils/installPrompt';
 
 // Shows a "Add to Home Screen" banner on mobile devices.
 // Android Chrome fires beforeinstallprompt; iOS Safari requires a manual share-sheet step, so we show a different hint.
@@ -19,9 +20,9 @@ export const InstallPrompt = () => {
       setShowIosHint(true);
       return;
     }
-    const handler = (e) => { e.preventDefault(); setDeferredPrompt(e); };
-    window.addEventListener('beforeinstallprompt', handler);
-    return () => window.removeEventListener('beforeinstallprompt', handler);
+    // The browser's install event is captured once, early, by utils/installPrompt (shared with the first-open setup screen).
+    setDeferredPrompt(getInstallEvent());
+    return onInstallEvent(setDeferredPrompt);
   }, []);
 
   const dismiss = () => {
@@ -33,10 +34,7 @@ export const InstallPrompt = () => {
 
   const install = async () => {
     if (!deferredPrompt) return;
-    deferredPrompt.prompt();
-    const { outcome } = await deferredPrompt.userChoice;
-    if (outcome === 'accepted') dismiss();
-    else setDeferredPrompt(null);
+    if (await promptInstall()) dismiss();
   };
 
   if (dismissed || (!deferredPrompt && !showIosHint)) return null;

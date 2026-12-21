@@ -2,6 +2,7 @@ import React from 'react';
 import { Navigate, Outlet } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import PageLoader from './PageLoader';
+import SetupGate from './SetupGate';
 
 export const ProtectedRoute = () => {
   const { isAuthenticated, loading } = useAuth();
@@ -10,7 +11,7 @@ export const ProtectedRoute = () => {
     return <PageLoader fullScreen label="Verifying security authorization…" />;
   }
 
-  return isAuthenticated ? <Outlet /> : <Navigate to="/login" replace />;
+  return isAuthenticated ? (<><Outlet /><SetupGate /></>) : <Navigate to="/login" replace />;
 };
 
 export default ProtectedRoute;
