@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import UserModel from '../models/User.js';
 import RightModel from '../models/Right.js';
 import LoginEventModel from '../models/LoginEvent.js';
+import { attachPlace } from '../utils/reverseGeocode.js';
 import { config } from '../config/env.js';
 import { friendlyMessage } from '../utils/errors.js';
 import { MIN_PASSWORD_LENGTH } from '../utils/security.js';
@@ -32,7 +33,7 @@ const recordLoginEvent = async (userId, type, body, req) => {
     const lat = Number(body?.lat);
     const lng = Number(body?.lng);
     const accuracy = Number(body?.accuracy);
-    await LoginEventModel.create({
+    const event = await LoginEventModel.create({
       user: userId,
       type,
       lat: Number.isFinite(lat) ? lat : null,
@@ -40,6 +41,7 @@ const recordLoginEvent = async (userId, type, body, req) => {
       accuracy: Number.isFinite(accuracy) ? accuracy : null,
       ip: req.ip || ''
     });
+    attachPlace(LoginEventModel, event._id, 'place', event.lat, event.lng); // the name follows in the background; sign-in never waits for it
   } catch (error) {
     console.error(`Failed to record ${type} location:`, error);
   }

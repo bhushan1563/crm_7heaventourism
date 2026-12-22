@@ -783,7 +783,7 @@ export const ChatPage = () => {
                     {menuOpen && (
                       <>
                         <div style={{ position: 'fixed', inset: 0, zIndex: 59 }} onClick={() => setMenuOpen(false)} />
-                        <div className="profile-dropdown hr-chat-menu" style={{ width: 250 }}>
+                        <div className="profile-dropdown hr-chat-menu">
                           <button type="button" className="profile-dropdown-item" onClick={() => { setMenuOpen(false); setInfoOpen(true); }}>
                             <Info size={15} /> {activeThread.type === 'group' ? 'Group info' : 'Contact info'}
                           </button>

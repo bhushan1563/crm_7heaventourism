@@ -1,5 +1,5 @@
 import express from 'express';
-import { checkIn, checkOut, correctAttendance, deleteAttendance, getReport, getToday, listMine } from '../controllers/attendanceController.js';
+import { checkIn, checkOut, correctAttendance, deleteAttendance, getReport, getToday, listLoginActivity, listMine } from '../controllers/attendanceController.js';
 import { protect } from '../middleware/auth.js';
 import { checkRights } from '../middleware/checkRights.js';
 
@@ -14,6 +14,8 @@ router.get('/me', checkRights('hr_attendance', 'canRead'), listMine);
 // Everyone else's attendance, across any date range: canEditOthers (not canRead) so this stays admin-only, same
 // as the HR onboarding pending queue.
 router.get('/report', checkRights('hr_attendance', 'canEditOthers'), getReport);
+// Where people signed in and out (coordinates and place name): the same admin-only grant as the team report.
+router.get('/login-activity', checkRights('hr_attendance', 'canEditOthers'), listLoginActivity);
 router.patch('/:id', checkRights('hr_attendance', 'canUpdate'), correctAttendance);
 router.delete('/:id', checkRights('hr_attendance', 'canDelete'), deleteAttendance);
 

@@ -10,6 +10,7 @@ const loginEventSchema = new mongoose.Schema(
     lat: { type: Number, default: null },
     lng: { type: Number, default: null },
     accuracy: { type: Number, default: null },
+    place: { type: String, default: '' }, // readable name of the spot (looked up after the sign-in, so it can arrive a moment later)
     ip: { type: String, default: '' }
   },
   { timestamps: false }

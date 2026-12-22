@@ -68,7 +68,7 @@ const MyTasks = () => {
         <button type="button" className="btn btn-outline btn-sm" onClick={load}><RefreshCw size={14} /> Refresh</button>
       </div>
       {tasks.length === 0 ? (
-        <p className="hr-soon-tag" style={{ alignSelf: 'flex-start' }}>Nothing assigned to you right now.</p>
+        <div className="hr-empty-center"><p className="hr-soon-tag">Nothing assigned to you right now.</p></div>
       ) : (
         <div className="table-container">
           <table className="luxury-table">
@@ -220,7 +220,7 @@ const AdminTaskBoard = ({ refreshKey }) => {
         <button type="button" className="btn btn-outline btn-sm" onClick={load}><RefreshCw size={14} /> Refresh</button>
       </div>
       {tasks.length === 0 ? (
-        <p className="hr-soon-tag" style={{ alignSelf: 'flex-start' }}>No tasks assigned yet.</p>
+        <div className="hr-empty-center"><p className="hr-soon-tag">No tasks assigned yet.</p></div>
       ) : (
         <div className="table-container">
           <table className="luxury-table">

@@ -12,7 +12,7 @@ vi.mock('../../context/ToastContext', () => ({ useToast: () => ({ showToast: h.s
 vi.mock('../../services/api', () => ({ getErrorMessage: (e, fallback) => e?.message || fallback, default: {} }));
 vi.mock('../../utils/geolocation', () => ({ currentLocationIfEnabled: vi.fn().mockResolvedValue(null) }));
 vi.mock('../../services/hrService', () => ({
-  default: { getTodayAttendance: vi.fn(), checkIn: vi.fn(), checkOut: vi.fn(), getMyAttendance: vi.fn(), getAttendanceReport: vi.fn(), correctAttendance: vi.fn(), deleteAttendance: vi.fn(), getMyLeave: vi.fn() }
+  default: { getTodayAttendance: vi.fn(), checkIn: vi.fn(), checkOut: vi.fn(), getMyAttendance: vi.fn(), getAttendanceReport: vi.fn(), correctAttendance: vi.fn(), deleteAttendance: vi.fn(), getLoginActivity: vi.fn(), getMyLeave: vi.fn() }
 }));
 
 import hrService from '../../services/hrService';
@@ -22,6 +22,7 @@ const show = () => render(<MemoryRouter><AttendancePage /></MemoryRouter>);
 
 beforeEach(() => {
   for (const fn of Object.values(hrService)) fn.mockReset();
+  hrService.getLoginActivity.mockResolvedValue({ success: true, data: [] });
   h.showToast.mockReset();
   h.user = { _id: 'u1', firstName: 'Asha', lastName: 'Rao', role: 'Sales' };
   hrService.getTodayAttendance.mockResolvedValue({ success: true, data: null });

@@ -1071,11 +1071,16 @@
 }
 
 /* ---------- Conversation menu extras: info sheet, in-chat search, wallpapers ---------- */
-.hr-chat-menu { max-height: min(78vh, 560px); overflow-y: auto; }
-.hr-chat-menu-wallpaper { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 14px; font-size: 0.875rem; color: var(--text-primary); }
+.hr-chat-menu { width: 280px; max-width: calc(100vw - 24px); max-height: min(78vh, 560px); overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; }
+/* the wallpaper choice gets its own line, so the colour dots always fit - on a phone and on the web - and never push the menu sideways */
+.hr-chat-menu-wallpaper { display: flex; flex-direction: column; align-items: stretch; gap: 8px; padding: 8px 14px 10px; font-size: 0.875rem; color: var(--text-primary); }
 .hr-chat-menu-wallpaper > span:first-child { display: inline-flex; align-items: center; gap: 10px; }
-.hr-chat-swatches { display: inline-flex; gap: 6px; }
-.hr-chat-swatch { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--border-color); cursor: pointer; padding: 0; }
+.hr-chat-swatches { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; padding: 4px 4px 2px; }
+.hr-chat-swatch { flex: 0 0 auto; width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--border-color); cursor: pointer; padding: 0; }
+/* on a phone the menu hangs under the three-dot button, at the right edge, as wide as it needs to be (the general dropdown rule would stretch it from the left) */
+@media (max-width: 767.98px) {
+  .hr-chat-layout .profile-dropdown.hr-chat-menu { position: fixed; left: auto; right: 10px; top: calc(var(--chat-top, 0px) + 60px); width: min(300px, calc(100vw - 20px)); }
+}
 .hr-chat-swatch.is-active { border-color: var(--primary, #2563EB); box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--primary, #2563EB); }
 
 /* wallpapers (desktop and phone): the choice is the person's own, kept in this browser */
@@ -1184,3 +1189,16 @@ html .hr-chat-layout .hr-chat-messages[data-wallpaper='night'] .hr-chat-bubble:n
 .hr-legend-row { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 8px; font-size: 0.72rem; color: var(--text-secondary); }
 .hr-legend-row i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
 .hr-late-pill { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; font-size: 0.7rem; font-weight: 700; background: var(--chip-red-bg, #fee2e2); color: var(--chip-red-fg, #991b1b); white-space: nowrap; }
+
+/* Sign-in & sign-out locations */
+.hr-login-chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 999px; font-size: 0.75rem; font-weight: 700; white-space: nowrap; }
+.hr-login-chip.is-login { background: var(--chip-green-bg); color: var(--chip-green-fg); }
+.hr-login-chip.is-logout { background: var(--chip-amber-bg); color: var(--chip-amber-fg); }
+.hr-login-coords { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px; color: var(--primary, #2563EB); font-size: 0.82rem; font-variant-numeric: tabular-nums; text-decoration: none; }
+.hr-login-coords:hover { text-decoration: underline; }
+.hr-login-coords small { color: var(--text-secondary); }
+.hr-att-place { display: block; margin-top: 2px; font-size: 0.72rem; color: var(--text-secondary); max-width: 220px; overflow-wrap: anywhere; }
+
+/* An empty list: the message sits in the middle of its card, not stuck to the left edge */
+.hr-empty-center { display: flex; justify-content: center; padding: 22px 0 14px; }
+.hr-empty-center .hr-soon-tag { margin: 0; text-align: center; }

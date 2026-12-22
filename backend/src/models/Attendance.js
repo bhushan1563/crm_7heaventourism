@@ -7,7 +7,8 @@ const stampSchema = new mongoose.Schema(
     time: { type: Date, default: null },
     lat: { type: Number, default: null },
     lng: { type: Number, default: null },
-    accuracy: { type: Number, default: null }
+    accuracy: { type: Number, default: null },
+    place: { type: String, default: '' }
   },
   { _id: false }
 );

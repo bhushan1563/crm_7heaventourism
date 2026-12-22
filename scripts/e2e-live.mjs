@@ -218,6 +218,7 @@ try {
   await pb.goto(`${BASE}/hr`); await sleep(2500);
   await api(`/threads/${TID}/messages`, { method: 'POST', token: A.token, json: { text: 'geometry check' } });
   await until('popup3', async () => (await pb.eval(`!!document.querySelector('.hr-popup')`)), 6000);
+  await sleep(600); // let the slide-in finish, or the popup is measured a pixel or two above where it settles
   const rect = await pb.eval(`(() => { const r = document.querySelector('.hr-popup').getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom, w: window.innerWidth }; })()`);
   check('on a phone the popup fits inside the screen width', rect.l >= 0 && rect.r <= rect.w, JSON.stringify(rect));
   check('...and sits below the header', rect.t >= 56, `top=${rect.t}`);

@@ -12,6 +12,7 @@ import HrMonthCalendar from '../../components/hr/HrMonthCalendar';
 import MarkAttendance from '../../components/hr/MarkAttendance';
 import ConfirmDialog from '../../components/ConfirmDialog';
 import PageLoader from '../../components/PageLoader';
+import LoginActivity from '../../components/hr/LoginActivity';
 import '../itineraries.css';
 import '../../components/hr/hrShell.css';
 
@@ -217,8 +218,12 @@ const AdminReport = () => {
                   <td>
                     {formatTime(r.checkIn?.time)}
                     {r.isLate && <LateBadge minutes={r.lateByMinutes} />}
+                    {r.checkIn?.place && <span className="hr-att-place">{r.checkIn.place}</span>}
                   </td>
-                  <td>{formatTime(r.checkOut?.time)}</td>
+                  <td>
+                    {formatTime(r.checkOut?.time)}
+                    {r.checkOut?.place && <span className="hr-att-place">{r.checkOut.place}</span>}
+                  </td>
                   <td>
                     {editing === r._id ? (
                       <select className="form-select" value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status">
@@ -291,6 +296,7 @@ export const AttendancePage = () => {
         </>
       )}
       {isAdmin && <AdminReport />}
+      {isAdmin && <LoginActivity />}
     </div>
   );
 };

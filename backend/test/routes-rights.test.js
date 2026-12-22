@@ -92,6 +92,7 @@ const EXCEPTIONS = {
   'chat PATCH /threads/:id/read': 'marking messages read never changes what anyone wrote, so it only needs hr_chat.canRead',
   'chat GET /admin/threads': 'auditing every conversation is a separate, explicit grant (hr_chat_admin.canUpdate)',
   'chat GET /admin/threads/:id/messages': 'same',
+  'attendance GET /login-activity': 'where everyone signed in and out is the admin-only team view, so it asks for hr_attendance.canEditOthers like the team report, not canRead',
   'chat DELETE /admin/threads/:id': 'permanently deleting a conversation from the audit needs the audit grant\'s own delete right (hr_chat_admin.canDelete)',
   'chat DELETE /admin/threads/:id/messages/:messageId': 'same, for a single message',
   'dailyTasks GET /': 'every task of every person is for administrators (hr_tasks.canUpdate)',

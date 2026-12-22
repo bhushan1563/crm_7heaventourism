@@ -3,6 +3,8 @@ import UserModel from '../models/User.js';
 import { getOrCreateHrSettings } from './hrSettingsController.js';
 import { friendlyMessage } from '../utils/errors.js';
 import { isAdminRole } from '../utils/security.js';
+import { attachPlace } from '../utils/reverseGeocode.js';
+import LoginEventModel from '../models/LoginEvent.js';
 
 const fail = (res, message) => res.status(200).json({ success: false, message });
 
@@ -64,6 +66,7 @@ export const checkIn = async (req, res) => {
     if (!record) record = new AttendanceModel({ user: req.user._id, date });
     record.checkIn = place(req.body);
     await record.save();
+    attachPlace(AttendanceModel, record._id, 'checkIn.place', record.checkIn.lat, record.checkIn.lng);
     res.json({ success: true, message: 'Checked in.', data: record });
   } catch (error) {
     fail(res, friendlyMessage(error, 'Failed to record your check-in'));
@@ -78,6 +81,7 @@ export const checkOut = async (req, res) => {
     if (record.checkOut?.time) return fail(res, 'You have already checked out today.');
     record.checkOut = place(req.body);
     await record.save();
+    attachPlace(AttendanceModel, record._id, 'checkOut.place', record.checkOut.lat, record.checkOut.lng);
     res.json({ success: true, message: 'Checked out.', data: record });
   } catch (error) {
     fail(res, friendlyMessage(error, 'Failed to record your check-out'));
@@ -131,6 +135,23 @@ export const getReport = async (req, res) => {
     res.json({ success: true, data: records.map((r) => withLateness(r, settings)) });
   } catch (error) {
     fail(res, friendlyMessage(error, 'Failed to load the attendance report'));
+  }
+};
+
+/** Admin: every sign-in and sign-out with where it happened - coordinates and the place name - newest first. */
+export const listLoginActivity = async (req, res) => {
+  try {
+    const query = {};
+    const { from, to, userId } = req.query;
+    const range = {};
+    if (DATE_PATTERN.test(from || '')) range.$gte = new Date(`${from}T00:00:00+05:30`);
+    if (DATE_PATTERN.test(to || '')) range.$lte = new Date(`${to}T23:59:59.999+05:30`);
+    if (Object.keys(range).length) query.at = range;
+    if (typeof userId === 'string' && /^[0-9a-f]{24}$/i.test(userId)) query.user = userId;
+    const events = await LoginEventModel.find(query).sort({ at: -1 }).limit(500).populate('user', 'firstName lastName email employeeId avatar role').lean();
+    res.json({ success: true, data: events });
+  } catch (error) {
+    fail(res, friendlyMessage(error, 'Failed to load the sign-in activity'));
   }
 };
 

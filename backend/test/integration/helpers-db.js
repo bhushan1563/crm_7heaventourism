@@ -2,6 +2,7 @@
 // No mocks, so these tests catch what unit tests cannot: indexes, queries, validation, rights, real HTTP.
 // Import this file first in a test file (it sets the environment before any app module is loaded).
 process.env.NODE_ENV = 'test';
+process.env.REVERSE_GEOCODE = 'off'; // place-name lookups never touch the network in tests (their own test turns it on with a stub)
 process.env.ENV_FILE = '/nonexistent/.env'; // never read a developer's real backend/.env
 process.env.VERCEL = '1'; // export the app without listening on a fixed port
 process.env.JWT_SECRET = 'integration-test-secret-integration-test-secret-1234';
@@ -13,7 +14,18 @@ let counter = 0;
 
 /** Starts the app on a random port with its own empty database. Always call `close()` in an `after` hook. */
 export const startDbApp = async () => {
-  const mongod = await MongoMemoryServer.create();
+  // Every test file starts its own throwaway MongoDB, and node runs several files at once. On a small or busy machine (a
+  // 2-core CI runner, a laptop mid-build) one of them can take longer than the library's default 10 s to come up, which used
+  // to fail whole test files with "Instance failed to start within 10000ms" while nothing was actually wrong. So: wait up
+  // to a minute, and try once more before giving up.
+  let mongod;
+  for (let attempt = 1; !mongod; attempt += 1) {
+    try {
+      mongod = await MongoMemoryServer.create({ instance: { launchTimeout: 60000 } });
+    } catch (error) {
+      if (attempt >= 2) throw error;
+    }
+  }
   process.env.MONGODB_URI = mongod.getUri('integration');
 
   const { connectDB, disconnectDB } = await import('../../src/config/db.js');
