@@ -581,6 +581,13 @@ export const ChatPage = () => {
     setTimeout(() => URL.revokeObjectURL(url), 2000);
   };
 
+  // Opening the emoji panel on a phone puts the phone's keyboard away first (the panel takes its place, like Google's keyboard);
+  // tapping the message box again brings the letters keyboard back and closes the panel.
+  const toggleEmoji = () => {
+    if (!showEmoji && isPhone) document.activeElement?.blur?.();
+    setShowEmoji((v) => !v);
+  };
+
   const chooseWallpaper = (id) => {
     setWallpaper(id);
     try { localStorage.setItem(WALLPAPER_KEY, id); } catch { /* the choice just will not be remembered */ }
@@ -918,20 +925,22 @@ export const ChatPage = () => {
                   </p>
                 )}
                 {!managingMembers && (
+                  <div className="hr-chat-composer-wrap">
                   <form className="hr-chat-composer" onSubmit={send}>
                     <div className="hr-chat-composer-icons">
-                      <button type="button" className="hr-chat-composer-icon-btn" aria-label="Add emoji" onClick={() => setShowEmoji((v) => !v)}>
+                      <button type="button" className="hr-chat-composer-icon-btn" aria-label="Add emoji" data-emoji-toggle aria-expanded={showEmoji} onClick={toggleEmoji}>
                         <Smile size={18} />
                       </button>
-                      {showEmoji && <EmojiPicker onPick={(emoji) => setText((t) => t + emoji)} onClose={() => setShowEmoji(false)} />}
                       <button type="button" className="hr-chat-composer-icon-btn" aria-label="Attach a photo" disabled={uploading} onClick={() => fileInputRef.current?.click()}>
                         <ImagePlus size={18} />
                       </button>
                       <input ref={fileInputRef} type="file" accept="image/*" hidden onChange={onPickFile} />
                     </div>
-                    <input className="form-input" placeholder="Write a message…" value={text} onChange={(e) => onType(e.target.value)} />
+                    <input className="form-input" placeholder="Write a message…" value={text} onChange={(e) => onType(e.target.value)} onFocus={() => { if (isPhone) setShowEmoji(false); }} />
                     <button type="submit" className="hr-chat-send-btn" disabled={!text.trim()} aria-label="Send message"><Send size={16} /></button>
                   </form>
+                  {showEmoji && <EmojiPicker panel={isPhone} onPick={(emoji) => setText((t) => t + emoji)} onClose={() => setShowEmoji(false)} />}
+                  </div>
                 )}
                 {infoOpen && (
                   <ChatInfoSheet

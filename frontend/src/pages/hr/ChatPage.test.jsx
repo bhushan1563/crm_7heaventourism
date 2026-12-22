@@ -90,6 +90,22 @@ describe('the chat page', () => {
     expect(screen.queryByLabelText('Sending')).not.toBeInTheDocument();
   });
 
+  it('opens and closes the emoji picker with the emoji button, and puts the emoji into the message', async () => {
+    hrService.listThreads.mockResolvedValue({ success: true, data: [thread] });
+    hrService.listMessages.mockResolvedValue({ success: true, data: [] });
+    show();
+    await screen.findAllByText('Raj Shah');
+    const button = screen.getByRole('button', { name: 'Add emoji' });
+    await userEvent.click(button);
+    expect(await screen.findByRole('dialog', { name: 'Pick an emoji' })).toBeInTheDocument();
+    await userEvent.click(button); // one press closes it again (it used to close and instantly reopen)
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Pick an emoji' })).not.toBeInTheDocument());
+    await userEvent.click(button);
+    const grin = await screen.findAllByRole('button', { name: /grinning face$/i }, { timeout: 8000 });
+    await userEvent.click(grin[0]);
+    expect(screen.getByPlaceholderText('Write a message…').value).toMatch(/\u{1F600}/u);
+  });
+
   it('shows an empty state and lets a person start a new conversation', async () => {
     hrService.listThreads.mockResolvedValue({ success: true, data: [] });
     hrService.listChatPeople.mockResolvedValue({ success: true, data: [{ _id: 'u2', firstName: 'Raj', lastName: 'Shah' }] });

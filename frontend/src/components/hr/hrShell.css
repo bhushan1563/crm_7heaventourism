@@ -626,8 +626,8 @@
 
 .hr-chat-emoji-popover {
   position: absolute;
-  bottom: 44px;
-  left: 0;
+  bottom: calc(100% + 6px);
+  left: 10px;
   width: 340px;
   max-width: calc(100vw - 24px);
   display: flex;
@@ -882,8 +882,6 @@
   .hr-chat-composer .form-input { font-size: 16px; min-height: 44px; }
   .hr-chat-composer-icon-btn { padding: 10px; }
   .hr-chat-send-btn { width: 44px; height: 44px; flex: 0 0 auto; }
-  .hr-chat-emoji-popover { width: calc(100vw - 24px); left: -4px; }
-  .hr-emoji-grid { grid-template-columns: repeat(8, 1fr); height: 220px; }
 }
 
 /* ---------- In-app notification popups ---------- */
@@ -1202,3 +1200,24 @@ html .hr-chat-layout .hr-chat-messages[data-wallpaper='night'] .hr-chat-bubble:n
 /* An empty list: the message sits in the middle of its card, not stuck to the left edge */
 .hr-empty-center { display: flex; justify-content: center; padding: 22px 0 14px; }
 .hr-empty-center .hr-soon-tag { margin: 0; text-align: center; }
+
+/* Emoji: the composer and the picker belong together, and on a phone the picker is a keyboard-sized panel under the message box */
+.hr-chat-composer-wrap { position: relative; flex: 0 0 auto; }
+.hr-chat-emoji-popover.is-panel {
+  position: static;
+  width: 100%;
+  max-width: none;
+  height: min(42dvh, 330px);
+  border: none;
+  border-top: 1px solid var(--border-color);
+  border-radius: 0;
+  box-shadow: none;
+  gap: 4px;
+  padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+}
+.hr-chat-emoji-popover.is-panel .hr-emoji-tabs { justify-content: space-between; }
+.hr-chat-emoji-popover.is-panel .hr-emoji-tab { flex: 1 1 0; font-size: 1.3rem; padding: 7px 0; text-align: center; }
+.hr-chat-emoji-popover.is-panel .hr-emoji-grid { flex: 1 1 auto; min-height: 0; height: auto; grid-template-columns: repeat(auto-fill, minmax(42px, 1fr)); }
+.hr-chat-emoji-popover.is-panel .hr-chat-emoji-btn { font-size: 1.7rem; padding: 6px 0; }
+.hr-chat-emoji-popover.is-panel .hr-emoji-tones { padding: 2px 0; }
+.hr-chat-emoji-popover .hr-emoji-search, .hr-chat-emoji-popover .hr-emoji-tabs, .hr-chat-emoji-popover .hr-emoji-tones { flex: 0 0 auto; }

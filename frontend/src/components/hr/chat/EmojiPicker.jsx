@@ -75,9 +75,13 @@ const shape = (entry, tone) => {
   return skin ? { key: skin.hexcode, emoji: skin.emoji, label: skin.label } : { key: entry.hexcode, emoji: entry.emoji, label: entry.label };
 };
 
-/** The emoji picker anchored above the composer: search, categories, recently used and skin tones. Closes on outside
- * click or Escape. `onPick` receives the emoji character; the picker stays open so several can be added in a row. */
-export const EmojiPicker = ({ onPick, onClose }) => {
+/** The emoji picker: search, categories, recently used and skin tones. `onPick` receives the emoji character; the picker stays
+ * open so several can be added in a row.
+ *  - On a computer it floats above the composer and closes on an outside click or Escape.
+ *  - `panel` (phones) turns it into a full-width panel that takes the place of the keyboard, like the emoji page of Google's
+ *    keyboard: it stays until the emoji button is pressed again or the message box is tapped, and it never pops the
+ *    phone's own keyboard up on top of itself (so the search box is not focused for you). */
+export const EmojiPicker = ({ onPick, onClose, panel = false }) => {
   const ref = useRef(null);
   const [all, setAll] = useState(null);
   const [failed, setFailed] = useState(false);
@@ -93,12 +97,13 @@ export const EmojiPicker = ({ onPick, onClose }) => {
   }, []);
 
   useEffect(() => {
-    const onPointerDown = (event) => { if (ref.current && !ref.current.contains(event.target)) onClose(); };
+    // the emoji button itself toggles the picker, so a press on it must not also count as an "outside" click
+    const onPointerDown = (event) => { if (ref.current && !ref.current.contains(event.target) && !event.target.closest?.('[data-emoji-toggle]')) onClose(); };
     const onKeyDown = (event) => { if (event.key === 'Escape') onClose(); };
-    document.addEventListener('mousedown', onPointerDown);
+    if (!panel) document.addEventListener('mousedown', onPointerDown);
     window.addEventListener('keydown', onKeyDown);
     return () => { document.removeEventListener('mousedown', onPointerDown); window.removeEventListener('keydown', onKeyDown); };
-  }, [onClose]);
+  }, [onClose, panel]);
 
   // emoji character -> its name (also for every skin-tone variant), so "Recently used" is as readable as the rest
   const labels = useMemo(() => {
@@ -133,12 +138,12 @@ export const EmojiPicker = ({ onPick, onClose }) => {
   };
 
   return (
-    <div className="hr-chat-emoji-popover" ref={ref} role="dialog" aria-label="Pick an emoji">
+    <div className={`hr-chat-emoji-popover${panel ? ' is-panel' : ''}`} ref={ref} role="dialog" aria-label="Pick an emoji">
       <div className="hr-emoji-search">
         <Search size={14} aria-hidden="true" />
         <input
           type="search"
-          autoFocus
+          autoFocus={!panel}
           placeholder="Search emoji (smile, heart, pizza…)"
           aria-label="Search emoji"
           value={query}

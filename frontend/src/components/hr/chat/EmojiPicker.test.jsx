@@ -62,3 +62,26 @@ describe('the emoji picker', () => {
     expect((await screen.findAllByRole('button', { name: /family/i })).length).toBeGreaterThan(10);
   });
 });
+
+describe('the emoji picker on a phone (a panel in the keyboard\'s place)', () => {
+  it('does not focus the search box (that would pop the phone keyboard up over the panel) and does not close on an outside tap', async () => {
+    const onClose = vi.fn();
+    await open({ panel: true, onClose });
+    expect(screen.getByRole('dialog', { name: 'Pick an emoji' })).toHaveClass('is-panel');
+    expect(screen.getByLabelText('Search emoji')).not.toHaveFocus();
+    await userEvent.click(document.body);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('on a computer it focuses the search box and closes on an outside click, but not when the emoji button itself is pressed', async () => {
+    const onClose = vi.fn();
+    render(<div><button data-emoji-toggle>toggle</button><p>elsewhere</p><EmojiPicker onPick={() => {}} onClose={onClose} /></div>);
+    await screen.findByRole('tab', { name: 'Smileys & emotion' });
+    expect(screen.getByLabelText('Search emoji')).toHaveFocus();
+    await userEvent.click(screen.getByText('toggle'));
+    expect(onClose).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByText('elsewhere'));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});
+
