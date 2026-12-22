@@ -35,7 +35,15 @@ export const startDbApp = async () => {
   const { default: UserModel } = await import('../../src/models/User.js');
 
   const server = await new Promise((resolve) => {
-    const s = app.listen(0, '127.0.0.1', () => resolve(s));
+    const s = app.listen(0, '127.0.0.1', () => {
+      // Node closes an idle connection after 5 s, while the test client keeps connections for reuse. When a test pauses about that
+      // long (a busy CI runner or laptop does), the client sends its next request on a connection the server is closing at that very
+      // moment and fails with "fetch failed / ECONNRESET" - a flaky failure that has nothing to do with the code being tested.
+      // Keeping idle connections open much longer than the client does removes that race.
+      s.keepAliveTimeout = 65000;
+      s.headersTimeout = 66000;
+      resolve(s);
+    });
   });
   const base = `http://127.0.0.1:${server.address().port}`;
 

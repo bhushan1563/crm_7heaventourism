@@ -14,7 +14,9 @@ const sockets = [];
 
 const connect = async (token) => {
   const { io } = await import('socket.io-client');
-  const socket = io(app.base, { auth: { token }, reconnection: false });
+  // WebSocket straight away: the default (long-poll first, then upgrade) pauses delivery during the upgrade, which on a busy
+  // machine can hold the first message back for several seconds - a test-only delay that is not what is being tested here.
+  const socket = io(app.base, { auth: { token }, transports: ['websocket'], reconnection: false });
   sockets.push(socket);
   await new Promise((resolve, reject) => { socket.on('connect', resolve); socket.on('connect_error', reject); });
   return socket;
@@ -116,7 +118,7 @@ test('property: whatever text arrives, sending never causes a server error and w
         assert.equal(got.length, before, 'and nothing is delivered for it');
       }
     }),
-    { numRuns: 30 }
+    { numRuns: 30, verbose: 1 } // verbose: a failure prints the real assertion, not just the counterexample
   );
   listener.close();
 });

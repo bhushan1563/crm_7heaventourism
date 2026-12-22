@@ -63,10 +63,12 @@ test('a new message puts a bell notification linking to the conversation, and re
   await api(`/threads/${thread._id}/messages`, { method: 'POST', token: asha.token, json: { text: 'Second message' } });
   const chatNotes = async () => (await app.call('/api/hr/notifications', { token: raj.token })).body.data.notifications.filter((n) => n.type === 'chat_message');
 
+  // Bell notifications are made in the background after each send, so wait for the one for THIS message (not just any
+  // earlier one) - otherwise a slow machine reads the conversation first and the late one lands after the bell was cleared.
   let notes = [];
-  for (let i = 0; i < 100 && !notes.length; i++) {
+  for (let i = 0; i < 200 && !notes.some((n) => /Second message/.test(n.body || '')); i++) {
     notes = await chatNotes();
-    if (!notes.length) await new Promise((resolve) => setTimeout(resolve, 50));
+    if (!notes.some((n) => /Second message/.test(n.body || ''))) await new Promise((resolve) => setTimeout(resolve, 50));
   }
   assert.ok(notes.length >= 1, 'the recipient got a bell notification');
   assert.equal(notes[0].link, `/hr/chat/${thread._id}`);
