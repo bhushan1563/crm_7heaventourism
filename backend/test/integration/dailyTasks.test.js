@@ -118,7 +118,8 @@ test('a status change can carry a comment; it is kept in the task\'s history and
   assert.deepEqual({ from: done.data.history[0].fromStatus, to: done.data.history[0].toStatus, comment: done.data.history[0].comment }, { from: 'pending', to: 'in_progress', comment: 'Waiting for two passports.' });
   assert.match(done.data.history[0].byName, /Sales/);
 
-  const note = await waitFor(() => NotificationModel.findOne({ user: admin.user._id, type: 'task_updated' }).sort({ createdAt: -1 }));
+  // notifications are made in the background, so look for this task's own (by its title), never "the newest"
+  const note = await waitFor(() => NotificationModel.findOne({ user: admin.user._id, type: 'task_updated', title: /Send the Bhutan visa list/ }));
   assert.ok(note, 'the person who assigned the task was told');
   assert.match(note.title, /marked "Send the Bhutan visa list" as In progress/);
   assert.equal(note.body, 'Waiting for two passports.');
@@ -139,7 +140,7 @@ test('a status change can carry a comment; it is kept in the task\'s history and
 
   // the Admin replying on the task tells the employee
   await api(`/${task._id}/status`, { method: 'PATCH', token: admin.token, json: { status: 'in_progress', comment: 'Thanks, send it by 5.' } });
-  const toEmployee = await waitFor(() => NotificationModel.findOne({ user: employee.user._id, type: 'task_updated' }));
+  const toEmployee = await waitFor(() => NotificationModel.findOne({ user: employee.user._id, type: 'task_updated', title: /commented on "Send the Bhutan visa list"/ }));
   assert.ok(toEmployee);
   assert.match(toEmployee.title, /commented on/);
 

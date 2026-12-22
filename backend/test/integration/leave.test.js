@@ -139,19 +139,20 @@ test('"Earned" can no longer be requested (it is treated like an unknown type: C
 test('a leave request notifies every Admin and the department manager (not the requester), live, with a link to the Leave page', async () => {
   const { default: NotificationModel } = await import('../../src/models/Notification.js');
   const waitFor = async (fn) => { for (let i = 0; i < 100; i++) { if (await fn()) return true; await new Promise((r) => setTimeout(r, 40)); } return false; };
-  const count = (user) => NotificationModel.countDocuments({ user: user._id, type: 'leave_requested' });
-  const before = { admin: await count(admin.user), manager: await count(manager.user), outsider: await count(outsider.user), employee: await count(employee.user) };
 
   const made = (await api('', { method: 'POST', token: employee.token, json: { type: 'sick', fromDate: '2027-03-01', toDate: '2027-03-03', reason: 'Fever' } })).body;
   assert.equal(made.success, true, made.message);
 
-  assert.ok(await waitFor(async () => (await count(admin.user)) === before.admin + 1), 'the Admin was notified');
-  assert.ok(await waitFor(async () => (await count(manager.user)) === before.manager + 1), "the department's manager was notified");
-  const note = await NotificationModel.findOne({ user: admin.user._id, type: 'leave_requested' }).sort({ createdAt: -1 });
+  // Notifications are made in the background after each request, so a slow earlier request's notification can land after this one's:
+  // look for THIS request's notification (by what it says), never "the newest one".
+  const mine = (user) => NotificationModel.findOne({ user: user._id, type: 'leave_requested', body: /Sick leave, 2027-03-01 to 2027-03-03/ });
+  assert.ok(await waitFor(async () => Boolean(await mine(admin.user))), 'the Admin was notified');
+  assert.ok(await waitFor(async () => Boolean(await mine(manager.user))), "the department's manager was notified");
+  const note = await mine(admin.user);
   assert.match(note.title, /Leave request from/);
   assert.match(note.body, /Sick leave, 2027-03-01 to 2027-03-03/);
   assert.equal(note.link, '/hr/leave');
   await new Promise((r) => setTimeout(r, 200));
-  assert.equal(await count(employee.user), before.employee, 'not the requester');
-  assert.equal(await count(outsider.user), before.outsider, 'not people who cannot decide it');
+  assert.equal(await mine(employee.user), null, 'not the requester');
+  assert.equal(await mine(outsider.user), null, 'not people who cannot decide it');
 });
