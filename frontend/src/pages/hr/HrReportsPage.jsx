@@ -36,7 +36,7 @@ const rupees = (v) => (v >= 10000000 ? `₹${(v / 10000000).toFixed(1)}Cr` : v >
 const Legend = ({ items }) => (
   <div className="hr-legend-row">{items.map(([color, label]) => <span key={label}><i style={{ background: color }} />{label}</span>)}</div>
 );
-const Empty = ({ children }) => <p className="hr-soon-tag">{children}</p>;
+const Empty = ({ children }) => <div className="hr-empty-center"><p className="hr-soon-tag">{children}</p></div>;
 
 const hasCounts = (counts) => counts && Object.values(counts).some((n) => n > 0);
 

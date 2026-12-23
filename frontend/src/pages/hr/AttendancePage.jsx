@@ -103,7 +103,7 @@ const MyAttendance = () => {
           }}
         />
       ) : records.length === 0 ? (
-        <p className="hr-soon-tag" style={{ alignSelf: 'flex-start' }}>No records this month</p>
+        <div className="hr-empty-center"><p className="hr-soon-tag">No records this month</p></div>
       ) : (
         <div className="table-container">
           <table className="luxury-table">

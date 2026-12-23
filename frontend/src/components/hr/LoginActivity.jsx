@@ -94,7 +94,7 @@ export const LoginActivity = () => {
       ) : loadError ? (
         <div className="hr-soon" role="alert"><AlertCircle size={28} /><p>{loadError}</p></div>
       ) : shown.length === 0 ? (
-        <p className="hr-soon-tag">No sign-ins or sign-outs in this range.</p>
+        <div className="hr-empty-center"><p className="hr-soon-tag">No sign-ins or sign-outs in this range.</p></div>
       ) : (
         <div className="table-container">
           <table className="luxury-table hr-login-table">

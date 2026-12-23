@@ -127,7 +127,7 @@ const MyLeave = ({ reloadToken }) => {
           }}
         />
       ) : leaves.length === 0 ? (
-        <p className="hr-soon-tag" style={{ alignSelf: 'flex-start' }}>No leave requests yet</p>
+        <div className="hr-empty-center"><p className="hr-soon-tag">No leave requests yet</p></div>
       ) : (
         <div className="table-container">
           <table className="luxury-table">

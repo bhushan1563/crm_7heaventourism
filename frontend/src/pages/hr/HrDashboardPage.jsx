@@ -464,7 +464,7 @@ const EmployeeDashboard = ({ me }) => {
       <section className="glass-panel edit-section">
         <h3>Recent activity</h3>
         {recent.length === 0 ? (
-          <p className="hr-soon-tag" style={{ alignSelf: 'flex-start' }}>Nothing yet</p>
+          <div className="hr-empty-center"><p className="hr-soon-tag">Nothing yet</p></div>
         ) : (
           <div className="hr-queue">
             {recent.map((r) => (
