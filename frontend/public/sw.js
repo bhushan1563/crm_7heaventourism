@@ -8,6 +8,11 @@
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
 
+// Chrome offers "Install app" (a real app that updates its own icon and opening screen, instead of a plain home-screen shortcut
+// frozen with the icon it saved that day) only for sites whose service worker handles fetches. This one deliberately does nothing
+// with them - no respondWith, no cache - so every request goes to the network exactly as if there were no worker.
+self.addEventListener('fetch', () => {});
+
 self.addEventListener('push', (event) => {
   let payload = { title: '7Heaven HR', body: '' };
   try { payload = { ...payload, ...event.data.json() }; } catch { /* a push with no/odd payload still shows something */ }

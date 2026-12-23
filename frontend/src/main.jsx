@@ -7,6 +7,9 @@ import './layout.css'
 import './responsive.css'
 import './profile.css'
 import App from './App.jsx'
+import { registerServiceWorker } from './utils/registerServiceWorker'
+
+registerServiceWorker()
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
