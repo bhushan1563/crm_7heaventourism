@@ -1229,3 +1229,7 @@ html .hr-chat-layout .hr-chat-messages[data-wallpaper='night'] .hr-chat-bubble:n
 .hr-login-check input { width: 16px; height: 16px; cursor: pointer; }
 .hr-login-table tr.is-selected td { background: color-mix(in srgb, var(--chip-red-bg, #fee2e2) 45%, transparent); }
 @media (max-width: 639.98px) { .hr-login-bulk .btn { flex: 1 1 100%; justify-content: center; } }
+
+/* Onboarding: the person's photo in the Admin's verification list */
+.hr-queue-photo { display: inline-block; width: 72px; height: 72px; border-radius: 12px; overflow: hidden; border: 1px solid var(--border-color); margin-bottom: 6px; flex: 0 0 auto; }
+.hr-queue-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }

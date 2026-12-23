@@ -13,6 +13,8 @@ let employee;
 const api = (path = '', opts = {}) => app.call(`/api/hr/onboarding${path}`, opts);
 const upload = (token) => app.call(mediaPath('hr_onboarding'), { method: 'POST', token, form: photoForm({ image: fakeImage.jpeg(800, 600, 1000) }) });
 
+const uploadPhotoOf = (token) => app.call(mediaPath('hr_onboarding'), { method: 'POST', token, form: photoForm({ image: fakeImage.jpeg(640, 640, 2500) }) });
+
 const profile = (over = {}) => ({
   aadharNumber: '2345 6789 0124',
   panNumber: 'ABCDE1234F',
@@ -57,11 +59,22 @@ test('submitting without the required text fields or documents is refused in pla
   assert.match(noDocs.message, /upload all three required documents/);
 });
 
+test('the person\'s own photo is required: documents alone are not enough, and it must be a real upload', async () => {
+  const doc = (await upload(employee.token)).body.data.token;
+  const docs = { aadharDocToken: doc, panDocToken: doc, educationDocToken: doc };
+  const none = (await api('', { method: 'POST', token: employee.token, json: { ...profile(), ...docs } })).body;
+  assert.equal(none.success, false);
+  assert.match(none.message, /add your photo/);
+  const fake = (await api('', { method: 'POST', token: employee.token, json: { ...profile(), ...docs, photoToken: 'not-a-real-token-not-a-real-token' } })).body;
+  assert.equal(fake.success, false);
+  assert.match(fake.message, /could not be found/);
+});
+
 test('submitting with a document token that was never uploaded is refused', async () => {
   const r = (await api('', {
     method: 'POST',
     token: employee.token,
-    json: { ...profile(), aadharDocToken: 'not-a-real-token-not-a-real-token', panDocToken: 'not-a-real-token-not-a-real-token', educationDocToken: 'not-a-real-token-not-a-real-token' }
+    json: { ...profile(), aadharDocToken: 'not-a-real-token-not-a-real-token', panDocToken: 'not-a-real-token-not-a-real-token', educationDocToken: 'not-a-real-token-not-a-real-token', photoToken: 'not-a-real-token-not-a-real-token' }
   })).body;
   assert.equal(r.success, false);
   assert.match(r.message, /could not be found/);
@@ -79,12 +92,13 @@ test('a full submission (real uploaded documents) moves the employee to pending 
   const aadhar = (await upload(employee.token)).body.data.token;
   const pan = (await upload(employee.token)).body.data.token;
   const edu = (await upload(employee.token)).body.data.token;
+  const photo = (await uploadPhotoOf(employee.token)).body.data.token;
 
-  const submitted = (await api('', { method: 'POST', token: employee.token, json: { ...profile(), aadharDocToken: aadhar, panDocToken: pan, educationDocToken: edu } })).body;
+  const submitted = (await api('', { method: 'POST', token: employee.token, json: { ...profile(), aadharDocToken: aadhar, panDocToken: pan, educationDocToken: edu, photoToken: photo } })).body;
   assert.equal(submitted.success, true, submitted.message);
   assert.equal(submitted.data.hrStatus, 'pending_verification');
 
-  const again = (await api('', { method: 'POST', token: employee.token, json: { ...profile(), aadharDocToken: aadhar, panDocToken: pan, educationDocToken: edu } })).body;
+  const again = (await api('', { method: 'POST', token: employee.token, json: { ...profile(), aadharDocToken: aadhar, panDocToken: pan, educationDocToken: edu, photoToken: photo } })).body;
   assert.equal(again.success, false, 'cannot resubmit while pending');
   assert.match(again.message, /already submitted/);
 
@@ -92,6 +106,7 @@ test('a full submission (real uploaded documents) moves the employee to pending 
   assert.equal(pending.success, true, pending.message);
   assert.equal(pending.data.length, 1);
   assert.equal(pending.data[0].email, employee.user.email);
+  assert.equal(pending.data[0].hrProfile.photoToken, photo, 'the Admin gets the person\'s photo to check them against their documents');
 });
 
 test('an Admin rejects it, with a reason, and the employee can then be resubmitted', async () => {
@@ -132,7 +147,8 @@ test('resubmitting after rejection, then an Admin approves it and assigns an emp
   const aadhar = (await upload(employee.token)).body.data.token;
   const pan = (await upload(employee.token)).body.data.token;
   const edu = (await upload(employee.token)).body.data.token;
-  const resubmitted = (await api('', { method: 'POST', token: employee.token, json: { ...profile(), aadharDocToken: aadhar, panDocToken: pan, educationDocToken: edu } })).body;
+  const photo = (await uploadPhotoOf(employee.token)).body.data.token;
+  const resubmitted = (await api('', { method: 'POST', token: employee.token, json: { ...profile(), aadharDocToken: aadhar, panDocToken: pan, educationDocToken: edu, photoToken: photo } })).body;
   assert.equal(resubmitted.success, true, resubmitted.message);
   assert.equal(resubmitted.data.hrStatus, 'pending_verification');
 
@@ -148,6 +164,11 @@ test('resubmitting after rejection, then an Admin approves it and assigns an emp
   const me = (await api('/me', { token: employee.token })).body.data;
   assert.equal(me.hrStatus, 'verified');
   assert.equal(me.employeeId, approved.data.employeeId);
+
+  // the onboarding photo is now their profile picture
+  const { default: UserModel } = await import('../../src/models/User.js');
+  const stored = await UserModel.findById(employee.user._id).select('avatar');
+  assert.match(stored.avatar, /^data:image\/jpeg;base64,/);
 
   const resubmit = (await api('', { method: 'POST', token: employee.token, json: profile() })).body;
   assert.equal(resubmit.success, false, 'cannot resubmit once verified');
@@ -175,4 +196,15 @@ test('hostile requests never cause a server error', async () => {
     const r2 = await api(`/${employee.user._id}/decide`, { method: 'PATCH', token: admin.token, json });
     assert.ok(r2.status < 500, `decide ${JSON.stringify(json)} -> ${r2.status}`);
   }
+});
+
+test('approval never replaces a profile picture the person chose themselves', async () => {
+  const person = await app.makeUser('Sales', { avatar: 'data:image/png;base64,MYOWNPICTURE' });
+  const doc = (await upload(person.token)).body.data.token;
+  const photo = (await uploadPhotoOf(person.token)).body.data.token;
+  const sub = (await api('', { method: 'POST', token: person.token, json: { ...profile(), aadharDocToken: doc, panDocToken: doc, educationDocToken: doc, photoToken: photo } })).body;
+  assert.equal(sub.success, true, sub.message);
+  assert.equal((await api(`/${person.user._id}/decide`, { method: 'PATCH', token: admin.token, json: { decision: 'approved' } })).body.success, true);
+  const { default: UserModel } = await import('../../src/models/User.js');
+  assert.equal((await UserModel.findById(person.user._id).select('avatar')).avatar, 'data:image/png;base64,MYOWNPICTURE');
 });

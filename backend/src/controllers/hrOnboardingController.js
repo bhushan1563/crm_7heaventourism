@@ -36,6 +36,24 @@ const emailDecision = async (user, decision) => {
   if (!result.success) console.warn(`[7Heaven] Onboarding ${decision} email not sent: ${result.message}`);
 };
 
+const AVATAR_MAX_CHARS = 150000; // the same limit as a photo the person sets themselves (see authController.setAvatar)
+
+/** The onboarding photo as a profile picture: the small preview of the stored photo as a data URL (profile pictures are kept
+ * that way everywhere else), or the full photo if that is small enough. Empty when neither fits - the avatar simply stays blank. */
+export const avatarFromPhoto = async (token) => {
+  try {
+    const media = await MediaModel.findOne({ token }).select('+thumb +data mime thumbMime').lean();
+    if (!media) return '';
+    const asUrl = (mime, bytes) => (bytes && mime ? `data:${mime};base64,${Buffer.from(bytes.buffer || bytes).toString('base64')}` : '');
+    const thumb = asUrl(media.thumbMime, media.thumb);
+    if (thumb && thumb.length <= AVATAR_MAX_CHARS) return thumb;
+    const full = asUrl(media.mime, media.data);
+    return full && full.length <= AVATAR_MAX_CHARS ? full : '';
+  } catch {
+    return '';
+  }
+};
+
 const present = (user) => ({
   hrStatus: user.hrStatus,
   employeeId: user.employeeId || '',
@@ -65,9 +83,12 @@ export const submitOnboarding = async (req, res) => {
       (String(req.body.currentAddress || '').trim().length < 10 ? 'Please enter your full current address.' : null);
     if (problem) return fail(res, problem);
 
-    const tokens = REQUIRED_DOC_FIELDS.map((f) => req.body[f]);
+    const photoToken = String(req.body.photoToken || '').trim();
+    if (!photoToken) return fail(res, 'Please add your photo - a clear picture of your face (a selfie is fine).');
+
+    const tokens = [...REQUIRED_DOC_FIELDS.map((f) => req.body[f]), photoToken];
     const found = await MediaModel.find({ token: { $in: tokens } }).select('token').lean();
-    if (found.length !== new Set(tokens).size) return fail(res, 'One or more uploaded documents could not be found. Please upload them again.');
+    if (found.length !== new Set(tokens).size) return fail(res, 'One or more uploaded documents or your photo could not be found. Please upload them again.');
 
     user.hrProfile = {
       aadharNumber: String(req.body.aadharNumber).trim(),
@@ -75,6 +96,7 @@ export const submitOnboarding = async (req, res) => {
       panNumber: String(req.body.panNumber).trim(),
       panDocToken: req.body.panDocToken,
       educationDocToken: req.body.educationDocToken,
+      photoToken,
       personalEmail: String(req.body.personalEmail).trim().toLowerCase(),
       mobile: String(req.body.mobile).trim(),
       parentsMobile: String(req.body.parentsMobile).trim(),
@@ -142,6 +164,8 @@ export const decideOnboarding = async (req, res) => {
       user.hrProfile.rejectionReason = '';
       if (!user.employeeId) user.employeeId = employeeIdFor(user);
       if (departmentId) user.department = departmentId;
+      // their onboarding photo becomes their profile picture - unless they have already chosen one
+      if (!user.avatar && user.hrProfile?.photoToken) user.avatar = await avatarFromPhoto(user.hrProfile.photoToken);
     } else {
       user.hrStatus = 'rejected';
       user.hrProfile.rejectionReason = String(reason || '').trim() || 'No reason given.';

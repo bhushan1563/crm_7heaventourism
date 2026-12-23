@@ -67,9 +67,24 @@ describe('a new employee', () => {
     await waitFor(() => expect(uploadPhoto).toHaveBeenCalledWith(file, 'hr_onboarding'));
     await within(aadharTile).findByText('Replace photo');
 
+    // the person's own photo is required too, and on a phone it opens the front camera
+    const photoTile = screen.getByText('Your photo', { selector: 'strong' }).closest('.hr-doc-upload');
+    const photoInput = photoTile.querySelector('input[type="file"]');
+    expect(photoInput).toHaveAttribute('capture', 'user');
+    expect(aadharInput).not.toHaveAttribute('capture');
+
+    await userEvent.click(screen.getByRole('button', { name: /submit for verification/i }));
+    expect(await screen.findByText('Please add your photo.')).toBeInTheDocument(); // not sent without it
+    expect(hrService.submitOnboarding).not.toHaveBeenCalled();
+
+    uploadPhoto.mockResolvedValueOnce({ token: 'tok-face', width: 100, height: 100 });
+    const selfie = new File(['y'], 'me.jpg', { type: 'image/jpeg' });
+    await userEvent.upload(photoInput, selfie);
+    await within(photoTile).findByText('Retake / replace photo');
+
     await userEvent.click(screen.getByRole('button', { name: /submit for verification/i }));
     await waitFor(() => expect(hrService.submitOnboarding).toHaveBeenCalled());
-    expect(hrService.submitOnboarding.mock.calls[0][0]).toMatchObject({ aadharNumber: '234567890124', aadharDocToken: 'tok-aadhar' });
+    expect(hrService.submitOnboarding.mock.calls[0][0]).toMatchObject({ aadharNumber: '234567890124', aadharDocToken: 'tok-aadhar', photoToken: 'tok-face' });
     expect(await screen.findByText(/Your details have been submitted/)).toBeInTheDocument();
   });
 

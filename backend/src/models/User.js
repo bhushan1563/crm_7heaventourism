@@ -84,6 +84,9 @@ const userSchema = new mongoose.Schema({
     panNumber: { type: String, default: '' },
     panDocToken: { type: String, default: '' },
     educationDocToken: { type: String, default: '' },
+    // The person's own photo (a clear face photo / selfie), taken at onboarding: the Admin sees it when verifying, and it becomes
+    // their profile picture on approval when they have not set one themselves.
+    photoToken: { type: String, default: '' },
     personalEmail: { type: String, default: '' },
     mobile: { type: String, default: '' },
     parentsMobile: { type: String, default: '' },

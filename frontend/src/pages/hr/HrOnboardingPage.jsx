@@ -44,7 +44,7 @@ const STATUS_LABEL = { not_started: 'Not started', pending_verification: 'Pendin
 const STATUS_CLASS = { pending_verification: 'is-pending', verified: 'is-verified', rejected: 'is-rejected' };
 
 /** One document tile: picks a file, shrinks + uploads it (purpose: hr_onboarding), and shows a preview once it has a token. */
-const DocUpload = ({ label, token, onChange, disabled }) => {
+const DocUpload = ({ label, token, onChange, disabled, selfie = false }) => {
   const inputRef = useRef(null);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState('');
@@ -73,12 +73,13 @@ const DocUpload = ({ label, token, onChange, disabled }) => {
         ref={inputRef}
         type="file"
         accept="image/jpeg,image/png,image/webp"
+        {...(selfie ? { capture: 'user' } : {})} /* on a phone the front camera opens straight away for a selfie */
         style={{ display: 'none' }}
         onChange={(e) => pick(e.target.files?.[0])}
       />
       <button type="button" className="btn btn-outline btn-sm" disabled={disabled || uploading} onClick={() => inputRef.current?.click()}>
         {uploading ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />}
-        <span>{token ? 'Replace photo' : 'Upload photo'}</span>
+        <span>{selfie ? (token ? 'Retake / replace photo' : 'Take or upload a photo') : (token ? 'Replace photo' : 'Upload photo')}</span>
       </button>
       {error && <p className="field-error" role="alert">{error}</p>}
     </div>
@@ -88,7 +89,7 @@ const DocUpload = ({ label, token, onChange, disabled }) => {
 const emptyForm = () => ({
   aadharNumber: '', panNumber: '', personalEmail: '', mobile: '', parentsMobile: '', bloodGroup: '', currentAddress: '',
   dateOfBirth: '', dateOfJoining: '',
-  aadharDocToken: '', panDocToken: '', educationDocToken: ''
+  aadharDocToken: '', panDocToken: '', educationDocToken: '', photoToken: ''
 });
 
 const EmployeeOnboarding = () => {
@@ -144,6 +145,7 @@ const EmployeeOnboarding = () => {
     if (!errors.mobile && !errors.parentsMobile && bareMobile(form.mobile) === bareMobile(form.parentsMobile)) {
       errors.parentsMobile = "Parent's mobile number must be different from your own.";
     }
+    if (!form.photoToken) errors.photoToken = 'Please add your photo.';
     setFieldErrors(errors);
     if (Object.keys(errors).length) {
       setFormError('Please fix the highlighted fields before submitting.');
@@ -243,6 +245,15 @@ const EmployeeOnboarding = () => {
               </div>
             ))}
           </div>
+        </section>
+
+        <section className="glass-panel edit-section">
+          <h3>Your photo</h3>
+          <p className="hr-queue-meta">A clear picture of your face (a selfie is fine), no sunglasses. It is shown to the administrator who verifies you, and becomes your profile picture.</p>
+          <div className="hr-onboard-docs">
+            <DocUpload selfie label="Your photo" token={form.photoToken} disabled={submitting} onChange={(token) => setField('photoToken', token)} />
+          </div>
+          {fieldErrors.photoToken && <p className="field-error" role="alert">{fieldErrors.photoToken}</p>}
         </section>
 
         <section className="glass-panel edit-section">
@@ -367,6 +378,11 @@ export const AdminQueue = () => {
           {rows.map((row) => (
             <div className="hr-queue-row" key={row._id}>
               <div className="hr-queue-info">
+                {row.hrProfile?.photoToken && (
+                  <a className="hr-queue-photo" href={mediaUrl(row.hrProfile.photoToken)} target="_blank" rel="noreferrer" aria-label={`Photo of ${row.firstName} ${row.lastName}`}>
+                    <img src={mediaUrl(row.hrProfile.photoToken, 'thumb')} alt={`${row.firstName} ${row.lastName}`} />
+                  </a>
+                )}
                 <span className="hr-queue-name">
                   {row.firstName} {row.lastName} <span className="hr-queue-meta">({row.role})</span>
                   {isNew(row) && <span className="hr-new-chip">New</span>}

@@ -78,6 +78,25 @@ describe('the pending onboarding verification queue', () => {
   });
 });
 
+describe('the person\'s photo', () => {
+  it('shows the photo they took, to check them against their documents, linking to the full-size picture', async () => {
+    hrService.listPendingOnboarding.mockResolvedValue({
+      success: true,
+      data: [
+        { _id: 'e1', firstName: 'Asha', lastName: 'Rao', email: 'asha@example.com', role: 'Sales', hrProfile: { aadharNumber: '1234', panNumber: 'ABCDE1234F', photoToken: 'tok-face' } },
+        { _id: 'e2', firstName: 'Old', lastName: 'Submission', email: 'old@example.com', role: 'Sales', hrProfile: { aadharNumber: '5678' } }
+      ]
+    });
+    hrService.listDepartments.mockResolvedValue({ success: true, data: [] });
+    show();
+    const link = await screen.findByRole('link', { name: 'Photo of Asha Rao' });
+    expect(link).toHaveAttribute('href', 'https://cdn.test/tok-face');
+    expect(screen.getByRole('img', { name: 'Asha Rao' })).toBeInTheDocument();
+    // an older submission made before photos were asked for simply has none
+    expect(screen.queryByRole('link', { name: 'Photo of Old Submission' })).not.toBeInTheDocument();
+  });
+});
+
 describe('live updates', () => {
   const row = (over = {}) => ({ _id: 'e1', firstName: 'Asha', lastName: 'Rao', email: 'a@x.com', role: 'Sales', hrProfile: { submittedAt: new Date().toISOString() }, ...over });
 

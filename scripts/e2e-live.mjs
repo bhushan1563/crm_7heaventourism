@@ -332,7 +332,8 @@ try {
 
   const E = await app.makeUser('Sales', { firstName: 'Esha', lastName: 'Newjoiner' });
   const up = async () => (await app.call(mediaPath('hr_onboarding'), { method: 'POST', token: E.token, form: photoForm({ image: fakeImage.jpeg(800, 600, 1000) }) })).body.data.token;
-  const docs = { aadharDocToken: await up(), panDocToken: await up(), educationDocToken: await up() };
+  const photoUp = async () => (await app.call(mediaPath('hr_onboarding'), { method: 'POST', token: E.token, form: photoForm({ image: fakeImage.jpeg(640, 640, 2500) }) })).body.data.token;
+  const docs = { aadharDocToken: await up(), panDocToken: await up(), educationDocToken: await up(), photoToken: await photoUp() };
   const submit = (await app.call('/api/hr/onboarding', { method: 'POST', token: E.token, json: { aadharNumber: '2345 6789 0124', panNumber: 'ABCDE1234F', personalEmail: 'esha@example.com', mobile: '9876543210', parentsMobile: '9876500000', bloodGroup: 'O+', currentAddress: '123 Main Street, Mumbai', ...docs } })).body;
   check('(setup) a new employee submits onboarding', submit.success === true, submit.message || '');
   const adminPop = await until('admin popup', async () => (await pAdmin.eval(`document.querySelector('.hr-popup') ? document.querySelector('.hr-popup').innerText : ''`)).includes('onboarding'), 6000).then(() => true).catch(() => false);
