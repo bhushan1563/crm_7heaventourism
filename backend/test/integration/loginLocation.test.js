@@ -87,3 +87,33 @@ test('a place-name service that is down just leaves the name blank', async () =>
   assert.equal(await reverseGeocode(100, 10), '');
   process.env.REVERSE_GEOCODE_URL = was;
 });
+
+test('an Admin can delete picked sign-in records, or everything in a date range; nobody else can', async () => {
+  const mk = async () => (await app.call('/api/auth/login', { method: 'POST', json: { email: employee.user.email, password: 'password-123', lat: 12.9, lng: 77.5 } })).body.success;
+  for (let i = 0; i < 3; i++) assert.equal(await mk(), true);
+  const list = async () => (await activity({ token: admin.token })).body.data;
+  const all = await list();
+  assert.ok(all.length >= 3);
+  const del = (json, token = admin.token) => app.call('/api/hr/attendance/login-activity', { method: 'DELETE', token, json });
+
+  assert.equal((await del({ ids: [String(all[0]._id)] }, employee.token)).body.success, false, 'an employee cannot');
+  assert.equal((await app.call('/api/hr/attendance/login-activity', { method: 'DELETE', json: {} })).status, 401);
+  assert.equal((await list()).length, all.length, 'nothing was deleted by the refused calls');
+
+  const picked = (await del({ ids: [String(all[0]._id), String(all[1]._id), 'not-an-id', String(all[0]._id)] })).body;
+  assert.equal(picked.success, true, picked.message);
+  assert.equal(picked.data.deleted, 2, 'only the two real, distinct records');
+  assert.equal((await list()).length, all.length - 2);
+
+  assert.equal((await del({})).body.success, false, 'asking for nothing in particular is refused in words');
+  assert.equal((await del({ ids: [] })).body.success, false);
+  assert.equal((await del({ ids: ['x'] })).body.success, false);
+  assert.equal((await del(null)).body.success, false);
+
+  const range = (await del({ all: true, from: '2000-01-01', to: '2000-12-31' })).body;
+  assert.equal(range.data.deleted, 0, 'a range with nothing in it deletes nothing');
+  const everything = (await del({ all: true, from: '2020-01-01', to: '2099-01-01' })).body;
+  assert.equal(everything.success, true);
+  assert.equal(everything.data.deleted, all.length - 2);
+  assert.equal((await list()).length, 0);
+});

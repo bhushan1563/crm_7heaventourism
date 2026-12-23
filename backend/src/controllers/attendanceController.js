@@ -141,17 +141,44 @@ export const getReport = async (req, res) => {
 /** Admin: every sign-in and sign-out with where it happened - coordinates and the place name - newest first. */
 export const listLoginActivity = async (req, res) => {
   try {
-    const query = {};
-    const { from, to, userId } = req.query;
-    const range = {};
-    if (DATE_PATTERN.test(from || '')) range.$gte = new Date(`${from}T00:00:00+05:30`);
-    if (DATE_PATTERN.test(to || '')) range.$lte = new Date(`${to}T23:59:59.999+05:30`);
-    if (Object.keys(range).length) query.at = range;
-    if (typeof userId === 'string' && /^[0-9a-f]{24}$/i.test(userId)) query.user = userId;
+    const query = loginActivityFilter(req.query);
     const events = await LoginEventModel.find(query).sort({ at: -1 }).limit(500).populate('user', 'firstName lastName email employeeId avatar role').lean();
     res.json({ success: true, data: events });
   } catch (error) {
     fail(res, friendlyMessage(error, 'Failed to load the sign-in activity'));
+  }
+};
+
+/** The date range / person filter shared by the sign-in activity list and its bulk delete. */
+const loginActivityFilter = ({ from, to, userId }) => {
+  const query = {};
+  const range = {};
+  if (DATE_PATTERN.test(from || '')) range.$gte = new Date(`${from}T00:00:00+05:30`);
+  if (DATE_PATTERN.test(to || '')) range.$lte = new Date(`${to}T23:59:59.999+05:30`);
+  if (Object.keys(range).length) query.at = range;
+  if (typeof userId === 'string' && /^[0-9a-f]{24}$/i.test(userId)) query.user = userId;
+  return query;
+};
+
+/** Admin: delete sign-in/out records - the ones picked (`ids`), or everything in the date range (`all: true` with from/to). */
+export const deleteLoginActivity = async (req, res) => {
+  try {
+    const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
+    let filter;
+    if (body.all === true) {
+      filter = loginActivityFilter(body);
+    } else if (Array.isArray(body.ids)) {
+      const ids = [...new Set(body.ids.filter((id) => typeof id === 'string' && /^[0-9a-f]{24}$/i.test(id)))];
+      if (ids.length === 0) return fail(res, 'Pick at least one record to delete.');
+      if (ids.length > 5000) return fail(res, 'Too many records at once. Delete them in smaller groups.');
+      filter = { _id: { $in: ids } };
+    } else {
+      return fail(res, 'Pick the records to delete, or choose to delete everything in the date range.');
+    }
+    const result = await LoginEventModel.deleteMany(filter);
+    res.json({ success: true, message: `${result.deletedCount} record${result.deletedCount === 1 ? '' : 's'} deleted.`, data: { deleted: result.deletedCount } });
+  } catch (error) {
+    fail(res, friendlyMessage(error, 'Failed to delete the sign-in activity'));
   }
 };
 

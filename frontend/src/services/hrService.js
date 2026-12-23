@@ -17,6 +17,7 @@ export const hrService = {
   getAttendanceReport: async (params) => (await api.get('/hr/attendance/report', { params })).data,
   correctAttendance: async (id, payload) => (await api.patch(`/hr/attendance/${id}`, payload)).data,
   getLoginActivity: async (params) => (await api.get('/hr/attendance/login-activity', { params })).data,
+  deleteLoginActivity: async (payload) => (await api.delete('/hr/attendance/login-activity', { data: payload })).data,
   deleteAttendance: async (id) => (await api.delete(`/hr/attendance/${id}`)).data,
 
   createLeave: async (payload) => (await api.post('/hr/leave', payload)).data,

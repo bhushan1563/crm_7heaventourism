@@ -1221,3 +1221,11 @@ html .hr-chat-layout .hr-chat-messages[data-wallpaper='night'] .hr-chat-bubble:n
 .hr-chat-emoji-popover.is-panel .hr-chat-emoji-btn { font-size: 1.7rem; padding: 6px 0; }
 .hr-chat-emoji-popover.is-panel .hr-emoji-tones { padding: 2px 0; }
 .hr-chat-emoji-popover .hr-emoji-search, .hr-chat-emoji-popover .hr-emoji-tabs, .hr-chat-emoji-popover .hr-emoji-tones { flex: 0 0 auto; }
+
+/* Sign-in records: bulk delete */
+.hr-login-bulk { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0 10px; }
+.hr-login-bulk .hr-queue-meta { margin: 0 auto 0 0; }
+.hr-login-check { width: 36px; text-align: center; }
+.hr-login-check input { width: 16px; height: 16px; cursor: pointer; }
+.hr-login-table tr.is-selected td { background: color-mix(in srgb, var(--chip-red-bg, #fee2e2) 45%, transparent); }
+@media (max-width: 639.98px) { .hr-login-bulk .btn { flex: 1 1 100%; justify-content: center; } }
