@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Download, Share, X } from 'lucide-react';
-import { API_ORIGIN } from '../services/api';
 import { getInstallEvent, isAndroid, isInstalledApp, isIos, isMobileDevice, onInstallEvent, promptInstall } from '../utils/installPrompt';
 
 const FIRST_MS = 3000; // a moment after the app opens in a phone's browser
@@ -73,10 +72,7 @@ export const InstallPrompt = () => {
       ) : installEvent ? (
         <button type="button" className="btn btn-primary install-sheet-btn" onClick={install} disabled={busy}><Download size={16} /> Install the app</button>
       ) : isAndroid() ? (
-        <>
-          <p className="install-sheet-text">Open your browser menu (⋮) and choose <strong>Install app</strong>, or get the app file:</p>
-          <a className="btn btn-primary install-sheet-btn" href={`${API_ORIGIN}/static/7heaven.apk`}><Download size={16} /> Download the Android app</a>
-        </>
+        <p className="install-sheet-text">Open your browser menu (⋮) and choose <strong>Install app</strong>.</p>
       ) : (
         <p className="install-sheet-text">Open your browser menu and choose <strong>Add to Home screen</strong>.</p>
       )}

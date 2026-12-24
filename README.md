@@ -9,7 +9,7 @@ user has a **My Profile** page (photo, name, phone, password) under the account 
 ```
 .
 ├─ backend/              Express 4 + Mongoose API  (workspace "7heaven-server")
-│  ├─ src/               server.js, config, routes, controllers, models, middleware, uploads/ (APK)
+│  ├─ src/               server.js, config, routes, controllers, models, middleware
 │  ├─ test/              node:test suite (auth, permissions, config, HTTP layer) - no database needed
 │  ├─ eng.traineddata    Tesseract OCR language data (read from the working directory)
 │  └─ .env.example       every setting the API reads
@@ -20,7 +20,7 @@ user has a **My Profile** page (photo, name, phone, password) under the account 
 ├─ api/index.js          Vercel serverless entry (wraps backend/src/server.js)
 ├─ vercel.json           Vercel build, routing and security headers
 ├─ deploy/               Hostinger VPS: setup-vps.sh (server setup), setup-cicd.sh (auto-deploy key), add-domain.sh (own domain + HTTPS), deploy.sh, PM2, Nginx
-├─ scripts/              create-admin, import-legacy-csv, backup-db / restore-db, package-release, vercel-postbuild
+├─ scripts/              create-admin, import-legacy-csv, backup-db / restore-db, package-release
 ├─ docs/DEPLOYMENT.md    Step-by-step: Hostinger VPS, Hostinger Node.js hosting, Vercel, backups, troubleshooting
 └─ package.json          workspaces + root scripts (single install, single lockfile)
 ```
@@ -60,14 +60,14 @@ npm start          # http://localhost:5000  -> web app + API from the same proce
 | `npm run build` | build the web app into `frontend/dist` |
 | `npm start` | start the API; it also serves `frontend/dist` if it exists |
 | `npm test` | backend tests (config validation, auth, permissions, rate limiting, headers) |
-| `npm run build:vercel` | Vercel build: web app + copies the APK into `dist/static` |
+| `npm run build:vercel` | Vercel build: the web app |
 | `npm run create-admin -- <email> <password> [first] [last]` | create an Admin user (idempotent, password >= 8 chars) |
 | `npm run import-csv -- "<folder>" [--dry-run]` | import the app's CSV exports into the database (see below) |
 | `npm run check-db` | test the database connection like the app does and explain failures (read-only) |
 | `npm run reset-password -- <email>` | set a new password for a user (asked at a hidden prompt, or read from standard input) |
 | `npm run backup-db [-- --dir <folder> --keep <n>]` | save every collection to compressed files in `backups/` (git-ignored), keeping the newest `n` (default 14) |
 | `npm run restore-db -- <backup folder> --yes [--drop]` | load a backup; refuses to overwrite existing data unless `--drop` is given |
-| `npm run package [-- --no-apk]` | build `release/7heaven-crm-v<version>-<date>.zip` for uploading to a server (no secrets, no customer data) |
+| `npm run package` | build `release/7heaven-crm-v<version>-<date>.zip` for uploading to a server (no secrets, no customer data) |
 
 Workspace-specific commands work too, e.g. `npm run dev -w backend`, `npm install axios -w frontend`.
 

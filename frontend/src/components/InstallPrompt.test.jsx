@@ -75,7 +75,7 @@ describe('the "install the app" sheet', () => {
     expect(screen.getByRole('dialog', { name: 'Install the app' })).toBeInTheDocument();
   });
 
-  it('Install asks the browser; without an install event on Android it offers the Android app file; on iPhone the Home Screen steps', async () => {
+  it('Install asks the browser; without an install event on Android it explains the browser menu (never an app file to download); on iPhone the Home Screen steps', async () => {
     const a = render(<InstallPrompt />); await wait(3100);
     await userEvent.click(screen.getByRole('button', { name: /Install the app/ }));
     expect(h.prompt).toHaveBeenCalled();
@@ -83,7 +83,8 @@ describe('the "install the app" sheet', () => {
 
     h.event = null;
     const b = render(<InstallPrompt />); await wait(3100);
-    expect(screen.getByRole('link', { name: /Download the Android app/ })).toHaveAttribute('href', 'https://crm.test/static/7heaven.apk');
+    expect(screen.getByText(/choose/)).toHaveTextContent('Install app');
+    expect(screen.queryByRole('link')).not.toBeInTheDocument(); // no app file to download: the app is the website, installed
     b.unmount(); sessionStorage.clear();
 
     h.android = false; h.ios = true;

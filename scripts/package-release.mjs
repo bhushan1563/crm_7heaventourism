@@ -1,7 +1,6 @@
 // Builds an upload-ready zip of the app for Hostinger (hPanel file upload / Node.js app) or a plain `unzip` onto a VPS.
 //
 //   npm run package                -> release/7heaven-crm-v<version>-<date>.zip
-//   npm run package -- --no-apk    same without the ~64 MB Android app download (backend/src/uploads/7heaven.apk)
 //
 // What goes in: every file git would commit (so .gitignore decides: no .env, node_modules, CSVs, "old data/", backups) plus the
 // freshly built frontend/dist. Shell scripts, nginx and .env.example files are forced to Unix (LF) line endings, because a
@@ -19,7 +18,7 @@ const run = (cmd, args, opts = {}) => execFileSync(cmd, args, { cwd: root, encod
 const npmBuild = () => (process.env.npm_execpath
   ? run(process.execPath, [process.env.npm_execpath, 'run', 'build'], { stdio: 'ignore' })
   : run(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['run', 'build'], { stdio: 'ignore', shell: process.platform === 'win32' }));
-const withoutApk = process.argv.includes('--no-apk'); // the Android app download (~64 MB) is optional for the server
+// An Android app file (.apk) is never packaged: the old one was withdrawn, and the app is the website installed from the browser.
 
 let zipSync;
 try {
@@ -38,7 +37,7 @@ if (!fs.existsSync(path.join(dist, 'index.html'))) {
 }
 
 const listed = run('git', ['ls-files', '--cached', '--others', '--exclude-standard', '-z']).split('\0').filter(Boolean);
-const files = new Set(listed.filter((f) => fs.existsSync(path.join(root, f)) && fs.statSync(path.join(root, f)).isFile() && !(withoutApk && /\.apk$/i.test(f))));
+const files = new Set(listed.filter((f) => fs.existsSync(path.join(root, f)) && fs.statSync(path.join(root, f)).isFile() && !/\.apk$/i.test(f)));
 const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]));
 for (const abs of walk(dist)) files.add(path.relative(root, abs).split(path.sep).join('/'));
 
@@ -71,7 +70,7 @@ for (const rel of [...files].sort()) {
   }
   const executable = /\.sh$/.test(rel);
   // os: 3 = Unix, attrs carries the file mode in the high 16 bits, so `unzip` restores the execute bit on deploy scripts.
-  entries[rel] = [new Uint8Array(data), { level: /\.(webp|png|jpe?g|apk|traineddata)$/i.test(rel) ? 0 : 9, mtime: new Date(), os: 3, attrs: ((executable ? 0o100755 : 0o100644) << 16) >>> 0 }];
+  entries[rel] = [new Uint8Array(data), { level: /\.(webp|png|jpe?g|traineddata)$/i.test(rel) ? 0 : 9, mtime: new Date(), os: 3, attrs: ((executable ? 0o100755 : 0o100644) << 16) >>> 0 }];
   totalBytes += data.length;
 }
 if (problems.length) {

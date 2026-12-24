@@ -104,7 +104,7 @@ describe('the first-open setup screen', () => {
     const a = render(<SetupGate />);
     await userEvent.click(await screen.findByRole('button', { name: /Install app/ }));
     expect(h.prompt).toHaveBeenCalled();
-    expect(screen.getByRole('link', { name: /Android app file/ })).toHaveAttribute('href', 'https://crm.test/static/7heaven.apk');
+    expect(screen.queryByRole('link', { name: /app file|apk/i })).not.toBeInTheDocument(); // the old app file is gone for good
     a.unmount();
 
     h.android = false; h.ios = true; h.installEvent = null; h.push = 'install';

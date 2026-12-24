@@ -3,8 +3,8 @@ import { socketOptions } from './socketOptions';
 
 // One socket per session, connected lazily the first time something needs it (the notification bell, the chat
 // page, the sidebar badge...). The socket.io-client library itself is dynamically imported so it never bloats the
-// main bundle every page on every device pays for (it's only ~20 KB gzipped, but the WebView APK runs on low-end
-// phones where that still matters). Not available on a serverless deployment (no persistent connection there) -
+// main bundle every page on every device pays for (it's only ~20 KB gzipped, but low-end
+// phones are where that still matters). Not available on a serverless deployment (no persistent connection there) -
 // every caller here already treats "no live push yet" as normal (the bell still works by polling).
 //
 // Several components ask for the socket at the same moment when a page opens. They must all get the SAME socket:

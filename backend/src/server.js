@@ -87,7 +87,7 @@ app.use(
     // HTTPS-only for a year, but not for sibling subdomains (mail., www., ...) that may not be on HTTPS themselves.
     strictTransportSecurity: { maxAge: 31536000, includeSubDomains: false },
     crossOriginEmbedderPolicy: false,
-    crossOriginResourcePolicy: { policy: 'cross-origin' } // the APK / API are fetched from other origins on purpose
+    crossOriginResourcePolicy: { policy: 'cross-origin' } // the API is fetched from other origins on purpose
   })
 );
 
@@ -143,11 +143,22 @@ app.get('/api/health', (req, res) => {
   });
 });
 
-// Bundled downloads (e.g. the Android APK). Static assets only; directory listing and dotfiles are off.
-app.use(
-  '/static',
-  express.static(path.join(__dirname, 'uploads'), { dotfiles: 'ignore', index: false, maxAge: '1h' })
-);
+// The old Android app file (an outdated, separate build whose source was never in this repository) has been withdrawn for good, and
+// nothing in the app links to it any more. Anyone who still has an old link or bookmark is told what to do instead of being handed
+// an old app. The 7Heaven "app" is this website installed to the home screen (browser menu > Install app): it always opens the
+// current version, so there is nothing to download and nothing to go out of date.
+app.get(/^\/static\/.*\.apk$/i, (req, res) => {
+  res.status(410).type('html').send(
+    '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+    + '<title>7Heaven - app file withdrawn</title>'
+    + '<body style="font-family:system-ui,sans-serif;max-width:32rem;margin:12vh auto;padding:0 1.2rem;line-height:1.5">'
+    + '<h1 style="font-size:1.4rem">This old app file is no longer available</h1>'
+    + '<p>It was an outdated version of 7Heaven. Please remove it from your phone if you installed it.</p>'
+    + '<p>To get the current app: open <strong>this website</strong> in Chrome, tap the menu (&#8942;) and choose <strong>Install app</strong>. '
+    + 'On an iPhone, tap <strong>Share</strong>, then <strong>Add to Home Screen</strong>.</p>'
+    + '<p><a href="/">Open 7Heaven</a></p></body>'
+  );
+});
 
 // Photos (public, unguessable, cached for a year): /media/<token> and /media/<token>/thumb
 app.get('/media/:token', mediaServeLimiter, serveMedia('full'));

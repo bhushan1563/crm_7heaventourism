@@ -26,7 +26,6 @@ Everything below the line "Prepare" is needed by **A and B**.
 3. **The code**, in one of two ways:
    - a Git repository the server can clone (a private repository needs a read-only deploy key or token on the server), or
    - the zip from `npm run package` on your computer (contains the built web app; no secrets, no customer data).
-     `npm run package -- --no-apk` leaves out the 64 MB Android app download (the login page's "download app" button then has nothing to serve).
 
 ---
 
@@ -234,8 +233,7 @@ build command empty. Shared plans limit memory and processes; if the OCR scanner
 
 ## C. Vercel (web app + API as one serverless project)
 
-`vercel.json` builds the web app (`frontend/dist`), publishes the APK as a static file at `/static/7heaven.apk`,
-and routes `/api/*` to `api/index.js`, which wraps the same Express app.
+`vercel.json` builds the web app (`frontend/dist`), and routes `/api/*` to `api/index.js`, which wraps the same Express app.
 
 1. Push this repository to GitHub/GitLab/Bitbucket.
 2. In Vercel: **Add New -> Project**, import the repo, leave **Root Directory** as the repo root.
@@ -251,7 +249,7 @@ and routes `/api/*` to `api/index.js`, which wraps the same Express app.
    `MONGODB_URI="<atlas uri>" npm run create-admin -- admin@yourdomain.com 'A-strong-password'`
 
 Vercel limits: request bodies are capped at about 4.5 MB (large phone photos for the scanner can fail; the API itself allows 10 MB),
-OCR on a cold start can take several seconds (raise *Max Duration* if scans time out), and the 67 MB APK is served from the CDN, not the function.
+OCR on a cold start can take several seconds (raise *Max Duration* if scans time out).
 
 ---
 

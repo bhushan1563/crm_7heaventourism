@@ -10,7 +10,6 @@
 *.bat  text eol=crlf
 
 # Large binaries: never touched by line-ending conversion
-*.apk  binary
 *.traineddata binary
 *.webp binary
 *.png  binary

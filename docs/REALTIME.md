@@ -60,10 +60,11 @@ panel and, depending on the phone's settings, as heads-up popups and on the lock
 A normal Safari tab **cannot** receive web push. Open the site in Safari → Share → **Add to Home Screen** → open the app from
 the Home Screen → bell → gear → **Turn on notifications**. The settings panel shows these steps automatically on iOS.
 
-### Android APK
-`backend/src/uploads/7heaven.apk` is a prebuilt file and its source is not in this repository. A plain WebView does not support
-Web Push, so native push there would need Firebase Cloud Messaging, the APK's source project and a Firebase server key. Not
-implemented; the same backend pipeline (`utils/notify.js`) is where an FCM sender would be added.
+### Android
+There is no separate Android app file any more. An old prebuilt APK used to be served from this server; it was an outdated build
+whose source was never in this repository (it talked to a different server address), so it was withdrawn for good and
+`/static/*.apk` now answers "410 Gone" with instructions. On Android the app is the website installed from Chrome
+(menu > **Install app**): it always opens the current version and receives Web Push like any installed site.
 
 ## Rollback
 Everything is additive: new optional fields (`User.notificationPrefs`, subscription device info, `Notification.meta`) and new

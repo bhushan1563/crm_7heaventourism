@@ -1,9 +1,9 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Mail, Lock, Eye, EyeOff, ShieldCheck, ArrowRight, Users, Building2, QrCode } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import { API_ORIGIN } from '../services/api';
+import { getInstallEvent, isAndroid, isInstalledApp, isIos, onInstallEvent, promptInstall } from '../utils/installPrompt';
 import logo from '../assets/logo.webp';
 import '../login.css';
 
@@ -19,6 +19,10 @@ export const LoginPage = () => {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  // "Install the app" means the website itself installed to the home screen: it always opens the current version of 7Heaven.
+  const [installEvent, setInstallEvent] = useState(() => getInstallEvent());
+  const [showInstallHelp, setShowInstallHelp] = useState(false);
+  useEffect(() => onInstallEvent(setInstallEvent), []);
 
   const { login } = useAuth();
   const { showToast } = useToast();
@@ -146,17 +150,32 @@ export const LoginPage = () => {
               <ArrowRight size={16} />
             </button>
 
-            <div className="login-divider"><span>or</span></div>
+            {!isInstalledApp() && (
+              <>
+                <div className="login-divider"><span>or</span></div>
 
-            <button
-              type="button"
-              className="btn btn-outline login-submit"
-              onClick={() => {
-                window.location.href = `${API_ORIGIN}/static/7heaven.apk`;
-              }}
-            >
-              Download Mobile App
-            </button>
+                <button
+                  type="button"
+                  className="btn btn-outline login-submit"
+                  aria-expanded={showInstallHelp}
+                  onClick={() => {
+                    if (installEvent) promptInstall();
+                    else setShowInstallHelp((v) => !v);
+                  }}
+                >
+                  Install the 7Heaven app
+                </button>
+                {showInstallHelp && !installEvent && (
+                  <p className="login-install-help" role="note">
+                    {isIos()
+                      ? <>Tap <strong>Share</strong>, then <strong>Add to Home Screen</strong>.</>
+                      : isAndroid()
+                        ? <>Open your browser menu (⋮) and choose <strong>Install app</strong>.</>
+                        : <>In your browser's address bar or menu, choose <strong>Install 7Heaven</strong> (or <strong>Add to Home screen</strong>).</>}
+                  </p>
+                )}
+              </>
+            )}
           </form>
         </div>
       </div>

@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Bell, CheckCircle2, Download, MapPin, ShieldAlert, Smartphone } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { API_ORIGIN } from '../services/api';
 import { enableBrowserPush, getPushState, refreshBrowserPush } from '../services/webPush';
 import { askForLocation, getLocationState } from '../utils/devicePermissions';
 import { getInstallEvent, isAndroid, isInstalledApp, isIos, isMobileDevice, onInstallEvent, promptInstall } from '../utils/installPrompt';
@@ -78,7 +77,6 @@ export const SetupGate = () => {
             ) : (
               <p>Open your browser menu (⋮) and choose <strong>Install app</strong> or <strong>Add to Home screen</strong>.</p>
             )}
-            {isAndroid() && <a className="setup-link" href={`${API_ORIGIN}/static/7heaven.apk`}>Prefer the Android app file (APK)?</a>}
           </section>
         )}
 
