@@ -311,3 +311,49 @@ test('an Admin can permanently delete one message or a whole conversation from t
   assert.equal((await api('/admin/threads', { token: admin.token })).body.data.some((u) => String(u._id) === String(t._id)), false);
   assert.equal((await api(`/admin/threads/${t._id}`, { method: 'DELETE', token: admin.token })).body.success, false, 'unknown conversation is refused in plain words');
 });
+
+test('chat does not wait for HR onboarding: people who never enrolled can find each other, start chats, send, receive, read and delete', async () => {
+  const newbie = await app.makeUser('Sales'); // hrStatus: not_started - has never opened HR onboarding
+  const other = await app.makeUser('Ops', { hrStatus: 'pending_verification' });
+  const viewer = await app.makeUser('Viewer');
+
+  // everybody sees everybody in the list of people, enrolled or not
+  const seen = (await api('/people', { token: newbie.token })).body;
+  assert.equal(seen.success, true, seen.message);
+  const emails = seen.data.map((p) => p.email);
+  for (const who of [other, viewer, asha, raj]) assert.ok(emails.includes(who.user.email), `${who.user.email} is listed for someone who never enrolled`);
+  assert.ok(!emails.includes(newbie.user.email), 'not yourself');
+
+  // a direct chat between two people who never enrolled
+  const direct = (await api('/threads', { method: 'POST', token: newbie.token, json: { participantIds: [String(other.user._id)] } })).body;
+  assert.equal(direct.success, true, direct.message);
+  const sent = (await api(`/threads/${direct.data._id}/messages`, { method: 'POST', token: newbie.token, json: { text: 'Hello without enrolling' } })).body;
+  assert.equal(sent.success, true, sent.message);
+  const theirs = (await api(`/threads/${direct.data._id}/messages`, { token: other.token })).body;
+  assert.deepEqual(theirs.data.map((m) => m.text), ['Hello without enrolling']);
+  const list = (await api('/threads', { token: other.token })).body.data.find((t) => String(t._id) === String(direct.data._id));
+  assert.equal(list.unreadCount, 1);
+  assert.equal((await api(`/threads/${direct.data._id}/read`, { method: 'PATCH', token: other.token })).body.success, true);
+  const reply = (await api(`/threads/${direct.data._id}/messages`, { method: 'POST', token: other.token, json: { text: 'Got it' } })).body;
+  assert.equal(reply.success, true, reply.message);
+
+  // and with an enrolled colleague, and a group of all kinds, and a Viewer account too
+  const mixed = (await api('/threads', { method: 'POST', token: viewer.token, json: { type: 'group', name: 'Whole CRM', participantIds: [String(newbie.user._id), String(asha.user._id), String(admin.user._id)] } })).body;
+  assert.equal(mixed.success, true, mixed.message);
+  const fromViewer = (await api(`/threads/${mixed.data._id}/messages`, { method: 'POST', token: viewer.token, json: { text: 'Hi everyone' } })).body;
+  assert.equal(fromViewer.success, true, fromViewer.message);
+  for (const who of [newbie, asha, admin]) {
+    const got = (await api(`/threads/${mixed.data._id}/messages`, { token: who.token })).body;
+    assert.deepEqual(got.data.map((m) => m.text), ['Hi everyone'], 'every member received it');
+  }
+  const own = (await api(`/threads/${direct.data._id}/messages/${sent.data._id}`, { method: 'DELETE', token: newbie.token })).body;
+  assert.equal(own.success, true, 'they can delete their own message too');
+
+  // they get the bell notification as well
+  let bell = [];
+  for (let i = 0; i < 100 && !bell.length; i++) {
+    bell = (await app.call('/api/hr/notifications', { token: asha.token })).body.data.notifications.filter((n) => n.type === 'chat_message' && /Hi everyone/.test(n.body));
+    if (!bell.length) await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  assert.equal(bell.length, 1);
+});

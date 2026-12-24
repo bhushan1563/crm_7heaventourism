@@ -52,7 +52,9 @@ const ROLE_DEFAULTS = {
   hr_onboarding: { Sales: ['canRead', 'canCreate'], Ops: ['canRead', 'canCreate'] },
   hr_attendance: { Sales: ['canRead', 'canCreate'], Ops: ['canRead', 'canCreate'] },
   hr_leave: { Sales: ['canRead', 'canCreate'], Ops: ['canRead', 'canCreate'] },
-  hr_chat: { Sales: ['canRead', 'canCreate'], Ops: ['canRead', 'canCreate'] }
+  // Chat is how the whole team talks inside the CRM, so every role - Viewer included - may read and write messages. It is not
+  // business data, and an Admin can still narrow it per person on the Rights screen.
+  hr_chat: { Sales: ['canRead', 'canCreate'], Ops: ['canRead', 'canCreate'], Viewer: ['canRead', 'canCreate'] }
 };
 
 /** Rights a role gets for a module when nothing has been stored for it. Never grants delete to anyone but Admin. */

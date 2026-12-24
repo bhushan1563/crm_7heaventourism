@@ -40,8 +40,14 @@ test('Sales and Ops can confirm bookings, edit them and export them out of the b
   }
 });
 
+test('chat is for every CRM user: Viewer may read and write messages too (but never delete or edit others\')', () => {
+  const r = defaultRightsFor('Viewer', 'hr_chat');
+  assert.deepEqual(Object.entries(r).filter(([, v]) => v).map(([k]) => k).sort(), ['canCreate', 'canRead']);
+  assert.equal(defaultRightsFor('Viewer', 'hr_chat_admin').canCreate, false, 'the audit stays admin only');
+});
+
 test('Viewer and every other module keep the old behaviour: read only', () => {
-  for (const mod of RIGHT_MODULES) {
+  for (const mod of RIGHT_MODULES.filter((m) => m !== 'hr_chat')) { // chat is for everyone, see below
     const viewer = defaultRightsFor('Viewer', mod);
     assert.deepEqual(Object.entries(viewer).filter(([, v]) => v).map(([k]) => k), ['canRead'], `Viewer/${mod}`);
   }

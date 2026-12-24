@@ -94,11 +94,10 @@ export const listThreads = async (req, res) => {
   }
 };
 
+// Chat is for every CRM user. It does not wait for HR onboarding: that is about attendance, leave and payroll, and chat is how the
+// whole team already talks inside the CRM. (Who may chat at all is the hr_chat right on the Rights screen, nothing else.)
 export const createThread = async (req, res) => {
   try {
-    if (!isAdminRole(req.user.role) && req.user.hrStatus !== 'verified') {
-      return fail(res, 'Please complete HR onboarding and get verified before using chat.');
-    }
     const { participantIds, name, type } = req.body;
     const ids = Array.from(new Set([...(Array.isArray(participantIds) ? participantIds : []), String(req.user._id)]));
     if (ids.length < 2) return fail(res, 'Pick at least one other person to chat with.');
@@ -142,9 +141,6 @@ export const listMessages = async (req, res) => {
 
 export const sendMessage = async (req, res) => {
   try {
-    if (!isAdminRole(req.user.role) && req.user.hrStatus !== 'verified') {
-      return fail(res, 'Please complete HR onboarding and get verified before using chat.');
-    }
     const thread = await ChatThreadModel.findById(req.params.id).populate('participants', 'firstName lastName avatar');
     if (!thread || !isParticipant(thread, req.user._id)) return fail(res, 'Conversation not found.');
 
@@ -416,8 +412,8 @@ export const adminDeleteMessage = async (req, res) => {
 
 export const listChatPeople = async (req, res) => {
   try {
+    // every active CRM user, whether or not they have done HR onboarding
     const filter = { deleted: false, active: true, role: { $ne: 'SuperAdmin' }, _id: { $ne: req.user._id } };
-    if (!isAdminRole(req.user.role)) filter.hrStatus = 'verified';
     const people = await UserModel.find(filter).select('firstName lastName email role avatar').sort({ firstName: 1 });
     res.json({ success: true, data: people });
   } catch (error) {

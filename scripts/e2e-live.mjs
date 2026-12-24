@@ -360,6 +360,25 @@ try {
       check(`${who}: ${route} renders`, !bad && errs.length === 0, bad ? body.slice(0, 80).replace(/\n/g, ' ') : errs.length ? errs[0].slice(0, 120) : '');
     }
   }
+
+  // --- chat needs no HR onboarding: a brand-new user who never enrolled can use it like anybody else
+  const ninaUser = await app.makeUser('Sales', { firstName: 'Nina', lastName: 'Notenrolled' }); // hrStatus: not_started
+  const pNina = await session(ninaUser, `${BASE}/hr/chat`);
+  await until('chat page', async () => /New chat/.test(await pNina.text()), 12000).catch(() => {});
+  const ninaBody = await pNina.text();
+  check('someone who never enrolled sees the Chat page, not "Complete HR onboarding first"', /New chat/.test(ninaBody) && !/Complete HR onboarding first/.test(ninaBody));
+  const toNina = (await api('/threads', { method: 'POST', token: A.token, json: { participantIds: [String(ninaUser.user._id)] } })).body.data;
+  const ninaWelcome = (await api(`/threads/${toNina._id}/messages`, { method: 'POST', token: A.token, json: { text: 'Welcome - no enrolment needed' } })).body;
+  check('a colleague can message them', ninaWelcome.success === true, ninaWelcome.message || '');
+  check('the message reaches them live, without a refresh', await until('live to N', async () => (await pNina.text()).includes('Welcome - no enrolment needed'), 8000).then(() => true).catch(() => false));
+  await pNina.eval(`document.querySelector('.hr-chat-thread-row').click(); true`);
+  await sleep(800);
+  await pNina.type('input[placeholder="Write a message…"]', 'Thanks, I can reply too');
+  await pNina.click(`document.querySelector('button[aria-label="Send message"]').click(); true`);
+  const ninaReplyReached = await until('reply to A', async () => ((await api(`/threads/${toNina._id}/messages`, { token: A.token })).body.data || []).some((m) => m.text === 'Thanks, I can reply too'), 8000).then(() => true).catch(() => false);
+  check('they can reply from their screen, and the colleague receives it', ninaReplyReached);
+  const ninaPeople = (await api('/people', { token: ninaUser.token })).body.data || [];
+  check('they can find every colleague, enrolled or not, to start new chats', ninaPeople.length >= 4, `${ninaPeople.length} people`);
 } catch (e) {
   if (e.message !== '__done') { log('ABORTED:', e.message); results.push(['harness completed', false]); }
 } finally {

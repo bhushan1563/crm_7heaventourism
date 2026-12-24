@@ -122,13 +122,13 @@ describe('the chat page', () => {
   it('tells the person why starting a conversation failed, instead of the button silently doing nothing', async () => {
     hrService.listThreads.mockResolvedValue({ success: true, data: [] });
     hrService.listChatPeople.mockResolvedValue({ success: true, data: [{ _id: 'u2', firstName: 'Raj', lastName: 'Shah' }] });
-    hrService.createThread.mockResolvedValue({ success: false, message: 'Please complete HR onboarding and get verified before using chat.' });
+    hrService.createThread.mockResolvedValue({ success: false, message: 'Pick at least one other person to chat with.' });
     show();
     expect(await screen.findByText('No conversations yet.')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: /new chat/i }));
     await userEvent.click((await screen.findAllByRole('checkbox'))[0]);
     await userEvent.click(screen.getByRole('button', { name: /start chat/i }));
-    await waitFor(() => expect(h.showToast).toHaveBeenCalledWith('Please complete HR onboarding and get verified before using chat.', 'error'));
+    await waitFor(() => expect(h.showToast).toHaveBeenCalledWith('Pick at least one other person to chat with.', 'error'));
     // the conversation screen never opens, since nothing was created
     expect(screen.getByRole('button', { name: /start chat/i })).toBeInTheDocument();
   });

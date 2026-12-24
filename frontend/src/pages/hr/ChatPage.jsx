@@ -92,7 +92,7 @@ const NewConversation = ({ onCancel, onCreated }) => {
       {loadError ? (
         <div className="hr-soon" role="alert"><AlertCircle size={24} /><p>{loadError}</p></div>
       ) : people.length === 0 ? (
-        <p className="hr-soon-tag">Nobody else is available to message yet - once a colleague's HR onboarding is verified, they will show up here.</p>
+        <p className="hr-soon-tag">Nobody else is available to message yet - colleagues show up here as soon as they have an active account.</p>
       ) : (
         <div className="hr-chat-people-list">
           {people.map((p) => (

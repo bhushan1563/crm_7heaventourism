@@ -50,7 +50,7 @@ These apply to a module until someone saves something for it on the Rights scree
 | `hr_payroll` | everything | read | read | read |
 | `hr_reports` | everything | read | read | read |
 | `hr_announcements` | everything | read | read | read |
-| `hr_chat` | everything | create, read | create, read | read |
+| `hr_chat` | everything | create, read | create, read | create, read |
 | `hr_chat_admin` | everything | read | read | read |
 | `hr_settings` | everything | read | read | read |
 | `hr_tasks` | everything | read | read | read |
