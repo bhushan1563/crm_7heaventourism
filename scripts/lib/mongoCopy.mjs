@@ -95,7 +95,9 @@ export const copyDatabase = async (src, dst, { drop = false, log = () => {}, bat
     let total = 0;
     const flush = async () => {
       if (!batch.length) return;
-      await dst.collection(name).insertMany(batch, { ordered: true, bypassDocumentValidation: true });
+      // Skipping the server's document checks is a privilege the app's own database user (the built-in "readWrite" role) does not have
+      // and does not need: only a collection that really has validation rules asks for it. (The app has none; Mongoose checks in the app.)
+      await dst.collection(name).insertMany(batch, { ordered: true, ...(options.validator ? { bypassDocumentValidation: true } : {}) });
       docs += batch.length;
       batch = [];
       bytes = 0;

@@ -194,6 +194,38 @@ test('BSON round trip sanity: the tool relies on exact type preservation', () =>
   assert.equal(Buffer.from(BSON.serialize(again)).equals(Buffer.from(BSON.serialize(doc))), true);
 });
 
+
+// ---- the database user the server setup creates can only read and write (no admin powers); the tool must work with exactly that ----
+test('it works with the restricted database user the server uses (readWrite only, password required) - copy, drop-and-recopy, verify', async () => {
+  const locked = await MongoMemoryServer.create({ auth: { enable: true, customRootName: 'root', customRootPwd: 'rootpw-123' }, instance: { launchTimeout: 60000 } });
+  try {
+    const admin = await MongoClient.connect(locked.getUri().replace('mongodb://', 'mongodb://root:rootpw-123@') + '?authSource=admin');
+    await admin.db('crm').command({ createUser: 'svc', pwd: 'svcpw-456', roles: [{ role: 'readWrite', db: 'crm' }] });
+    await admin.close();
+    const base = locked.getUri().replace('mongodb://', 'mongodb://svc:svcpw-456@');
+    const restricted = await MongoClient.connect(`${base}crm?authSource=crm`);
+    try {
+      await seed();
+      const target = restricted.db('crm');
+      await copyDatabase(src, target);                 // first copy into an empty database
+      assert.equal((await verifyDatabases(src, target)).ok, true);
+      await copyDatabase(src, target, { drop: true }); // the second copy replaces the first (rehearsal, then the real move)
+      const result = await verifyDatabases(src, target);
+      assert.deepEqual(result.problems, []);
+      assert.equal(await target.collection('messages').countDocuments(), 3200);
+      assert.equal(await target.collection('active_users').countDocuments(), 1, 'the view works');
+      // and the least-privilege user really is restricted: it cannot do what an administrator can
+      await assert.rejects(() => restricted.db('crm').command({ dropDatabase: 1 }), /not authorized|unauthorized/i);
+      // ...in particular it lacks the "skip the document checks" privilege: this is exactly what failed on the real server before
+      await assert.rejects(() => target.collection('probe').insertOne({ a: 1 }, { bypassDocumentValidation: true }), /not authorized|unauthorized/i);
+    } finally {
+      await restricted.close();
+    }
+  } finally {
+    await locked.stop();
+  }
+});
+
 // ---- the command-line tool exactly as it is run on the server ----
 import { runProcess } from './runProcess.js';
 import path from 'node:path';
