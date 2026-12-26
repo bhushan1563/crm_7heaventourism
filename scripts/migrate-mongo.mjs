@@ -42,7 +42,10 @@ const say = (line = '') => console.log(line);
 const clients = [];
 const open = async (uri) => {
   const wait = Number(process.env.MIGRATE_CONNECT_TIMEOUT_MS) || 20000;
-  const client = new MongoClient(uri, { serverSelectionTimeoutMS: wait, connectTimeoutMS: wait, socketTimeoutMS: 0, maxPoolSize: 4, appName: '7heaven-migrate' });
+  // No single database operation here (one batch of documents, one index build, one checksum batch) takes minutes: if one does, something
+  // is wrong, and a clear error beats waiting for ever. (Big copies are made of many small operations, so this does not limit their size.)
+  const socketWait = Number(process.env.MIGRATE_SOCKET_TIMEOUT_MS) || 15 * 60 * 1000;
+  const client = new MongoClient(uri, { serverSelectionTimeoutMS: wait, connectTimeoutMS: wait, socketTimeoutMS: socketWait, maxPoolSize: 4, appName: '7heaven-migrate' });
   clients.push(client);
   await client.connect();
   return client;

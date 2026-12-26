@@ -83,7 +83,9 @@ export const copyDatabase = async (src, dst, { drop = false, log = () => {}, bat
     const name = info.name;
     const started = Date.now();
     const options = optionsOf(info);
+    log(`  ${name}: creating`);
     await dst.createCollection(name, options);
+    log(`  ${name}: copying documents`);
 
     // documents, in batches that stay below the server's size limits
     const cursor = src.collection(name).find({}, { ...EXACT, batchSize: batchDocs });
@@ -108,6 +110,7 @@ export const copyDatabase = async (src, dst, { drop = false, log = () => {}, bat
     await flush();
 
     // indexes last (faster than maintaining them while inserting)
+    log(`  ${name}: ${docs} documents copied, building indexes`);
     const indexes = (await src.collection(name).indexes()).filter((i) => i.name !== '_id_').map(indexSpec);
     if (indexes.length) await dst.collection(name).createIndexes(indexes);
 

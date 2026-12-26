@@ -199,7 +199,7 @@ import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 const script = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../scripts/migrate-mongo.mjs');
-const run = (env, ...args) => spawnSync(process.execPath, [script, ...args], { env: { ...process.env, MIGRATE_CONNECT_TIMEOUT_MS: '2500', ...env }, encoding: 'utf8', timeout: 300000 });
+const run = (env, ...args) => spawnSync(process.execPath, [script, ...args], { env: { ...process.env, MIGRATE_CONNECT_TIMEOUT_MS: '10000', MIGRATE_SOCKET_TIMEOUT_MS: '60000', ...env }, encoding: 'utf8', timeout: 180000 });
 
 test('the migrate-mongo command: copies and verifies (exit 0), prints no password, and refuses unsafe runs (exit 1/2)', async () => {
   await seed({ messages: 200, huge: false }); // lighter data: this test runs the whole tool seven times
@@ -256,7 +256,7 @@ test('the migrate-mongo command: copies and verifies (exit 0), prints no passwor
   assert.equal(redone.status, 0, redone.stdout + redone.stderr);
 
   // an unreachable target fails cleanly and shows no password
-  const unreachable = run({ SOURCE_MONGODB_URI: SOURCE, TARGET_MONGODB_URI: withPassword('mongodb://127.0.0.1:1/', 'new') });
+  const unreachable = run({ SOURCE_MONGODB_URI: SOURCE, TARGET_MONGODB_URI: withPassword('mongodb://127.0.0.1:1/', 'new'), MIGRATE_CONNECT_TIMEOUT_MS: '2500' });
   assert.equal(unreachable.status, 1);
   assert.ok(!(unreachable.stdout + unreachable.stderr).includes('S3cretPassw0rd'), 'the password is never printed');
 });
