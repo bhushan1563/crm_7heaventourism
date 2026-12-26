@@ -26,7 +26,37 @@ You do **not** need to know MongoDB. You only copy and paste a few commands and 
 3. **Save your secret settings somewhere safe, off the server.** Open the Web console and run:
    `cat /var/www/7heaven-crm/backend/.env` - copy the whole text into a password manager. **`CHAT_ENCRYPTION_KEY` and `JWT_SECRET` matter most:
    without the chat key, stored chat messages can never be read again.** (The move does not change these; this is just good practice.)
-4. **Pick a quiet time** and tell the team the system will be offline for about 15 minutes.
+4. **Put a copy of your data on your own computer** (see the next section) - do this before the move, and keep doing it afterwards.
+5. **Pick a quiet time** and tell the team the system will be offline for about 15 minutes.
+
+## Keep a full copy on your own computer (do this now, and every week)
+
+You asked for a copy of the whole database on your own computer too, so that nothing can ever be lost even if a server or a cloud
+account has a problem. Two ways - both read-only for the database, both check that the copy is complete:
+
+**A. Download the server's backups (easiest; works today and after the move).**
+The server already makes a backup every night, and the move adds a full backup of Atlas. On your Windows computer, in the project folder:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\pull-server-backups.ps1 -Server root@YOUR.SERVER.IP
+```
+
+(The address is on the Hostinger VPS overview page; it asks for the server password.) The copies go to `7heaven-db-backups` in your user folder, and the
+script ends with `All copies are complete and readable`. To check any backup folder yourself at any time: `node scripts/check-backup.mjs <folder>`.
+
+**B. Directly from Atlas, right now (before the move).** Atlas only accepts connections from addresses on its *Network Access* list, which currently
+holds only your server - so this computer is refused (that is good security; I tried). To allow it for a few minutes: Atlas -> *Network Access* ->
+*Add IP Address* -> **Add Current IP Address** (never "Allow access from anywhere") -> Confirm. Then on your computer:
+
+```powershell
+node scripts\backup-db.mjs --dir E:\7heaven-db-backups --keep 1000
+node scripts\check-backup.mjs E:\7heaven-db-backups
+```
+
+Afterwards delete your IP from the Atlas list again.
+
+These backups hold **customer data and password hashes**: keep the folder private (not in the project folder, not in a shared drive), and
+do not e-mail it. To use one: `node scripts/restore-db.mjs <backup folder> --yes` into any MongoDB (see "Backups and restore" in `docs/DEPLOYMENT.md`).
 
 ## The steps
 
@@ -120,8 +150,8 @@ so only roll back in the first minutes. After that, ask your developer - the dat
 - **Keep Atlas untouched for at least two weeks.** Do not delete the cluster. After that you may pause or delete it if you wish.
 - **The database now exists only on this server**, so backups matter:
   - A backup runs every night at 03:15 into `/var/backups/7heaven` (the newest 14 are kept).
-  - **Download copies to your own computer regularly** - for example once a week - from the Web console / SFTP:
-    `/var/backups/7heaven` and `/var/backups/7heaven-atlas-final`. They contain customer data: keep them private.
+  - **Download copies to your own computer regularly** - once a week - with `scripts\pull-server-backups.ps1` (see "Keep a full copy on your
+    own computer" above). It fetches `/var/backups/7heaven` and `/var/backups/7heaven-atlas-final` and checks them. They contain customer data: keep them private.
   - Hostinger's weekly snapshot also contains the database; keep it enabled.
 - **Restore** (only if something is ever damaged): see "Backups and restore" in `docs/DEPLOYMENT.md`
   (`node scripts/restore-db.mjs /var/backups/7heaven/<folder> --yes --drop` with the app stopped).

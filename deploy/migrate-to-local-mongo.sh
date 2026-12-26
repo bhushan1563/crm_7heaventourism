@@ -283,7 +283,7 @@ cmd_cutover() {
   say "DONE. The app now uses the database on this server."
   note "1. Open the site, sign in, look at guests, quotations (with photos), chat, HR - everything should be as before."
   note "2. Keep Atlas untouched for at least two weeks as a safety net; do not delete it."
-  note "3. Copy /var/backups/7heaven-atlas-final and /var/backups/7heaven to your own computer now (the database now lives only on this server)."
+  note "3. Download the backups to your own computer now (the database now lives only on this server): on Windows run scripts\\pull-server-backups.ps1 (see docs/MIGRATE_TO_VPS_MONGO.md)."
   note "4. Photos: the app still limits stored photos to 350 MB. Raise it now that there is room:  bash deploy/migrate-to-local-mongo.sh photo-limit 10000"
   note "5. If something is wrong in the first minutes:  bash deploy/migrate-to-local-mongo.sh rollback"
 }

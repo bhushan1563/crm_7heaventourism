@@ -195,11 +195,11 @@ test('BSON round trip sanity: the tool relies on exact type preservation', () =>
 });
 
 // ---- the command-line tool exactly as it is run on the server ----
-import { spawnSync } from 'node:child_process';
+import { runProcess } from './runProcess.js';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 const script = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../scripts/migrate-mongo.mjs');
-const run = (env, ...args) => spawnSync(process.execPath, [script, ...args], { env: { ...process.env, MIGRATE_CONNECT_TIMEOUT_MS: '10000', MIGRATE_SOCKET_TIMEOUT_MS: '60000', ...env }, encoding: 'utf8', timeout: 180000 });
+const run = (env, ...args) => runProcess(process.execPath, [script, ...args], { env: { ...process.env, MIGRATE_CONNECT_TIMEOUT_MS: '10000', MIGRATE_SOCKET_TIMEOUT_MS: '60000', ...env }, timeoutMs: 180000 });
 
 test('the migrate-mongo command: copies and verifies (exit 0), prints no password, and refuses unsafe runs (exit 1/2)', async () => {
   await seed({ messages: 200, huge: false }); // lighter data: this test runs the whole tool seven times
@@ -209,54 +209,54 @@ test('the migrate-mongo command: copies and verifies (exit 0), prints no passwor
   const SOURCE = a.getUri('old');
   const TARGET = b.getUri('new');
 
-  const missing = run({ SOURCE_MONGODB_URI: '', TARGET_MONGODB_URI: '' });
+  const missing = (await run({ SOURCE_MONGODB_URI: '', TARGET_MONGODB_URI: '' }));
   assert.equal(missing.status, 2);
   assert.match(missing.stderr, /SOURCE_MONGODB_URI/);
 
-  const same = run({ SOURCE_MONGODB_URI: SOURCE, TARGET_MONGODB_URI: SOURCE });
+  const same = (await run({ SOURCE_MONGODB_URI: SOURCE, TARGET_MONGODB_URI: SOURCE }));
   assert.equal(same.status, 1);
   assert.match(same.stderr, /same database/);
 
-  const bad = run({ SOURCE_MONGODB_URI: SOURCE, TARGET_MONGODB_URI: TARGET }, '--nonsense');
+  const bad = (await run({ SOURCE_MONGODB_URI: SOURCE, TARGET_MONGODB_URI: TARGET }, '--nonsense'));
   assert.equal(bad.status, 2);
 
-  const ok = run({ SOURCE_MONGODB_URI: SOURCE, TARGET_MONGODB_URI: TARGET });
+  const ok = (await run({ SOURCE_MONGODB_URI: SOURCE, TARGET_MONGODB_URI: TARGET }));
   assert.equal(ok.status, 0, ok.stdout + ok.stderr);
   assert.match(ok.stdout, /IDENTICAL: all \d+ documents in \d+ collections/);
   assert.match(ok.stdout, /messages\s+200 documents/);
   assert.equal(await count(dst, 'messages'), 200);
 
-  const again = run({ SOURCE_MONGODB_URI: SOURCE, TARGET_MONGODB_URI: TARGET });
+  const again = (await run({ SOURCE_MONGODB_URI: SOURCE, TARGET_MONGODB_URI: TARGET }));
   assert.equal(again.status, 1, 'a second plain run is refused: the target is not empty');
   assert.match(again.stderr, /already holds data/);
 
-  const inspected = run({ SOURCE_MONGODB_URI: SOURCE, TARGET_MONGODB_URI: '' }, '--inspect');
+  const inspected = (await run({ SOURCE_MONGODB_URI: SOURCE, TARGET_MONGODB_URI: '' }, '--inspect'));
   assert.equal(inspected.status, 0, inspected.stdout + inspected.stderr);
   assert.match(inspected.stdout, /messages\s+200 documents/);
   assert.match(inspected.stdout, /TOTAL \d+ collections/);
 
-  const verifyOnly = run({ SOURCE_MONGODB_URI: SOURCE, TARGET_MONGODB_URI: TARGET }, '--verify-only');
+  const verifyOnly = (await run({ SOURCE_MONGODB_URI: SOURCE, TARGET_MONGODB_URI: TARGET }, '--verify-only'));
   assert.equal(verifyOnly.status, 0, verifyOnly.stdout + verifyOnly.stderr);
 
   await dst.collection('users').updateOne({ email: 'a@x.in' }, { $set: { notes: 'changed after the copy' } });
-  const drifted = run({ SOURCE_MONGODB_URI: SOURCE, TARGET_MONGODB_URI: TARGET }, '--verify-only');
+  const drifted = (await run({ SOURCE_MONGODB_URI: SOURCE, TARGET_MONGODB_URI: TARGET }, '--verify-only'));
   assert.equal(drifted.status, 1, 'a changed byte makes the verification fail');
   assert.match(drifted.stdout, /NOT IDENTICAL/);
 
   // a practice run while the source is in use: changed documents are reported but not fatal; a missing index still is
-  const live = run({ SOURCE_MONGODB_URI: SOURCE, TARGET_MONGODB_URI: TARGET }, '--verify-only', '--live');
+  const live = (await run({ SOURCE_MONGODB_URI: SOURCE, TARGET_MONGODB_URI: TARGET }, '--verify-only', '--live'));
   assert.equal(live.status, 0, live.stdout + live.stderr);
   assert.match(live.stdout, /SMALL DIFFERENCES/);
   await dst.collection('users').dropIndex('email_1');
-  const structural = run({ SOURCE_MONGODB_URI: SOURCE, TARGET_MONGODB_URI: TARGET }, '--verify-only', '--live');
+  const structural = (await run({ SOURCE_MONGODB_URI: SOURCE, TARGET_MONGODB_URI: TARGET }, '--verify-only', '--live'));
   assert.equal(structural.status, 1, 'a missing index is never excused as live drift');
   assert.match(structural.stdout, /NOT IDENTICAL/);
 
-  const redone = run({ SOURCE_MONGODB_URI: SOURCE, TARGET_MONGODB_URI: TARGET }, '--drop');
+  const redone = (await run({ SOURCE_MONGODB_URI: SOURCE, TARGET_MONGODB_URI: TARGET }, '--drop'));
   assert.equal(redone.status, 0, redone.stdout + redone.stderr);
 
   // an unreachable target fails cleanly and shows no password
-  const unreachable = run({ SOURCE_MONGODB_URI: SOURCE, TARGET_MONGODB_URI: withPassword('mongodb://127.0.0.1:1/', 'new'), MIGRATE_CONNECT_TIMEOUT_MS: '2500' });
+  const unreachable = (await run({ SOURCE_MONGODB_URI: SOURCE, TARGET_MONGODB_URI: withPassword('mongodb://127.0.0.1:1/', 'new'), MIGRATE_CONNECT_TIMEOUT_MS: '2500' }));
   assert.equal(unreachable.status, 1);
   assert.ok(!(unreachable.stdout + unreachable.stderr).includes('S3cretPassw0rd'), 'the password is never printed');
 });

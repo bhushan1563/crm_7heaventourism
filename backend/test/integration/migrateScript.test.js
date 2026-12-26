@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
+import { runProcess } from './runProcess.js';
 import { fileURLToPath } from 'node:url';
 import { MongoMemoryServer } from 'mongodb-memory-server-core';
 import { MongoClient } from 'mongodb';
@@ -68,10 +69,9 @@ echo '{"status":"healthy","database":"connected"}'
 };
 
 const posix = (p) => p.replace(/\\/g, '/'); // the server is Linux; this keeps the test paths in its style on Windows too
-const run = (server, args, { input = '', extra = {} } = {}) => spawnSync(bash, [script, ...args], {
+const run = (server, args, { input = '', extra = {} } = {}) => runProcess(bash, [script, ...args], {
   input,
-  encoding: 'utf8',
-  timeout: 240000,
+  timeoutMs: 240000,
   env: {
     ...process.env,
     PATH: `${server.bin}${path.delimiter}${process.env.PATH}`,
@@ -85,11 +85,11 @@ const envLine = (server) => fs.readFileSync(server.envFile, 'utf8').split('\n').
 const calls = (server) => (fs.existsSync(server.calls) ? fs.readFileSync(server.calls, 'utf8').trim().split('\n') : []);
 const count = async (uri, db, coll) => { const c = await MongoClient.connect(uri); try { return await c.db(db).collection(coll).countDocuments(); } finally { await c.close(); } };
 
-test('the script is valid bash and refuses a missing or unknown command', { skip: !haveBash }, () => {
-  assert.equal(spawnSync(bash, ['-n', script], { encoding: 'utf8' }).status, 0);
-  const none = spawnSync(bash, [script], { encoding: 'utf8', env: { ...process.env, MIGRATE_TEST_MODE: '1' } });
+test('the script is valid bash and refuses a missing or unknown command', { skip: !haveBash }, async () => {
+  assert.equal((await runProcess(bash, ['-n', script])).status, 0);
+  const none = await runProcess(bash, [script], { env: { ...process.env, MIGRATE_TEST_MODE: '1' } });
   assert.equal(none.status, 2);
-  const unknown = spawnSync(bash, [script, 'explode'], { encoding: 'utf8', env: { ...process.env, MIGRATE_TEST_MODE: '1' } });
+  const unknown = await runProcess(bash, [script, 'explode'], { env: { ...process.env, MIGRATE_TEST_MODE: '1' } });
   assert.equal(unknown.status, 2);
 });
 
@@ -97,7 +97,7 @@ test('check reads Atlas and reports what it holds, changing nothing', { skip: !h
   await seedAtlas();
   const server = makeServer('check');
   const before = fs.readFileSync(server.envFile, 'utf8');
-  const r = run(server, ['check']);
+  const r = (await run(server, ['check']));
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.match(r.stdout, /currently uses Atlas, database "crm"/);
   assert.match(r.stdout, /guests\s+250 documents/);
@@ -109,7 +109,7 @@ test('check reads Atlas and reports what it holds, changing nothing', { skip: !h
 test('cancelling the question changes nothing and does not stop the app', { skip: !haveBash }, async () => {
   await seedAtlas();
   const server = makeServer('cancel');
-  const r = run(server, ['cutover'], { input: 'no\n' });
+  const r = (await run(server, ['cutover'], { input: 'no\n' }));
   assert.equal(r.status, 0);
   assert.match(r.stdout, /Cancelled\. Nothing was changed/);
   assert.deepEqual(calls(server), []);
@@ -119,7 +119,7 @@ test('cancelling the question changes nothing and does not stop the app', { skip
 test('the real move: stop, back up Atlas, copy, prove, switch, healthy, back up the new one; the old line is saved', { skip: !haveBash }, async () => {
   await seedAtlas();
   const server = makeServer('happy');
-  const r = run(server, ['cutover', '--yes']);
+  const r = (await run(server, ['cutover', '--yes']));
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.match(r.stdout, /IDENTICAL: all 251 documents in 2 collections/);
   assert.match(r.stdout, /the app is healthy and uses the database on this server/);
@@ -152,7 +152,7 @@ test('if the app is not healthy on the new database, the old connection is put b
   await seedAtlas();
   const server = makeServer('unhealthy', { failHealthOnNew: true });
   const original = fs.readFileSync(server.envFile, 'utf8');
-  const r = run(server, ['cutover', '--yes']);
+  const r = (await run(server, ['cutover', '--yes']));
   assert.equal(r.status, 1, r.stdout + r.stderr);
   assert.match(r.stderr + r.stdout, /did not become healthy on the new database\. Switching back to Atlas/);
   assert.equal(fs.readFileSync(server.envFile, 'utf8'), original, '.env is exactly as it was: the app is back on Atlas');
@@ -165,7 +165,7 @@ test('if the copy cannot be made (new database unreachable), nothing is switched
   await seedAtlas();
   const server = makeServer('unreachable');
   const original = fs.readFileSync(server.envFile, 'utf8');
-  const r = run(server, ['cutover', '--yes'], { extra: { MIGRATE_TEST_TARGET_URI: 'mongodb://127.0.0.1:1/crm' } });
+  const r = (await run(server, ['cutover', '--yes'], { extra: { MIGRATE_TEST_TARGET_URI: 'mongodb://127.0.0.1:1/crm' } }));
   assert.equal(r.status, 1);
   assert.match(r.stdout + r.stderr, /NOT switching\. Starting the app again on Atlas/);
   assert.equal(fs.readFileSync(server.envFile, 'utf8'), original);
@@ -179,7 +179,7 @@ test('if the backup of Atlas cannot be written, the move stops before copying an
   await seedAtlas();
   const server = makeServer('nobackup');
   fs.writeFileSync(path.join(server.root, 'atlas-final'), 'a file where the backup folder should be'); // makes the backup folder impossible to create
-  const r = run(server, ['cutover', '--yes']);
+  const r = (await run(server, ['cutover', '--yes']));
   assert.equal(r.status, 1);
   assert.match(r.stdout + r.stderr, /NOT continuing\. Starting the app again on Atlas/);
   assert.match(envLine(server), new RegExp(atlasUri.replace(/[.?]/g, '\\$&')));
@@ -195,7 +195,7 @@ test('an unforeseen failure after the app was stopped never leaves it off: it is
   fs.copyFileSync(path.join(repo, 'scripts/backup-db.mjs'), path.join(scripts, 'backup-db.mjs'));
   fs.writeFileSync(path.join(scripts, 'migrate-mongo.mjs'), 'process.kill(process.pid, "SIGKILL");\n');
   const original = fs.readFileSync(server.envFile, 'utf8');
-  const r = run(server, ['cutover', '--yes'], { extra: { MIGRATE_SCRIPTS_DIR: posix(scripts) } });
+  const r = (await run(server, ['cutover', '--yes'], { extra: { MIGRATE_SCRIPTS_DIR: posix(scripts) } }));
   assert.notEqual(r.status, 0);
   assert.equal(fs.readFileSync(server.envFile, 'utf8'), original, 'the connection line is unchanged');
   assert.match(calls(server).at(-1), /^pm2 restart/, 'the app was started again');
@@ -204,20 +204,20 @@ test('an unforeseen failure after the app was stopped never leaves it off: it is
 test('rollback puts the saved Atlas line back; status says where the data lives; a second cutover is refused', { skip: !haveBash }, async () => {
   await seedAtlas();
   const server = makeServer('rollback');
-  assert.equal(run(server, ['cutover', '--yes']).status, 0);
-  assert.match(run(server, ['status']).stdout, /uses the MongoDB on this server/);
-  const again = run(server, ['cutover', '--yes']);
+  assert.equal((await run(server, ['cutover', '--yes'])).status, 0);
+  assert.match((await run(server, ['status'])).stdout, /uses the MongoDB on this server/);
+  const again = (await run(server, ['cutover', '--yes']));
   assert.equal(again.status, 1);
   assert.match(again.stdout + again.stderr, /already uses the MongoDB on this server/);
 
-  const cancelled = run(server, ['rollback'], { input: 'nope\n' });
+  const cancelled = (await run(server, ['rollback'], { input: 'nope\n' }));
   assert.match(cancelled.stdout, /Cancelled/);
   assert.equal(envLine(server), `MONGODB_URI=${localUri}`);
 
-  const back = run(server, ['rollback', '--yes']);
+  const back = (await run(server, ['rollback', '--yes']));
   assert.equal(back.status, 0, back.stdout + back.stderr);
   assert.match(envLine(server), new RegExp(atlasUri.replace(/[.?]/g, '\\$&')));
-  assert.match(run(server, ['status']).stdout, /uses MongoDB Atlas/);
+  assert.match((await run(server, ['status'])).stdout, /uses MongoDB Atlas/);
 });
 
 test('prepare starts MongoDB for this server only, with a password and a size limit, and is safe to run twice (Docker replaced by a recorder)', { skip: !haveBash }, async () => {
@@ -233,7 +233,7 @@ case "$1" in
 esac
 exit 0
 `, { mode: 0o755 });
-  const first = run(server, ['prepare'], { extra: { MIGRATE_TEST_TARGET_URI: '' } });
+  const first = (await run(server, ['prepare'], { extra: { MIGRATE_TEST_TARGET_URI: '' } }));
   assert.equal(first.status, 0, first.stdout + first.stderr);
   assert.match(first.stdout, /the app's database user exists/);
   const creds = fs.readFileSync(path.join(server.root, 'creds'), 'utf8');
@@ -248,7 +248,7 @@ exit 0
   assert.match(dockerRun, /-v 7heaven-mongo-data:\/data\/db/, 'the data lives in a Docker volume that survives restarts');
   assert.doesNotMatch(first.stdout, new RegExp(creds.match(/ROOT_PASSWORD=(\w+)/)[1]), 'the password is never printed');
 
-  const second = run(server, ['prepare'], { extra: { MIGRATE_TEST_TARGET_URI: '' } });
+  const second = (await run(server, ['prepare'], { extra: { MIGRATE_TEST_TARGET_URI: '' } }));
   assert.equal(second.status, 0, second.stdout + second.stderr);
   assert.equal(fs.readFileSync(path.join(server.root, 'creds'), 'utf8'), creds, 'the passwords are kept, not remade');
   assert.equal(fs.readFileSync(log, 'utf8').split('\n').filter((l) => l.startsWith('docker run')).length, 1, 'the container is not created twice');
@@ -257,12 +257,12 @@ exit 0
 test('photo-limit raises the photo storage limit in .env, restarts the app, and refuses silly values', { skip: !haveBash }, async () => {
   const server = makeServer('photolimit');
   const before = fs.readFileSync(server.envFile, 'utf8');
-  assert.notEqual(run(server, ['photo-limit']).status, 0, 'a number is required');
-  assert.notEqual(run(server, ['photo-limit', '100']).status, 0, 'less than the default is refused');
-  assert.notEqual(run(server, ['photo-limit', '999999']).status, 0, 'an absurd number is refused');
+  assert.notEqual((await run(server, ['photo-limit'])).status, 0, 'a number is required');
+  assert.notEqual((await run(server, ['photo-limit', '100'])).status, 0, 'less than the default is refused');
+  assert.notEqual((await run(server, ['photo-limit', '999999'])).status, 0, 'an absurd number is refused');
   assert.equal(fs.readFileSync(server.envFile, 'utf8'), before, 'refusals change nothing');
 
-  const ok = run(server, ['photo-limit', '10000']);
+  const ok = (await run(server, ['photo-limit', '10000']));
   assert.equal(ok.status, 0, ok.stdout + ok.stderr);
   const env = fs.readFileSync(server.envFile, 'utf8');
   assert.match(env, /^MEDIA_QUOTA_MB=10000$/m);
@@ -270,7 +270,7 @@ test('photo-limit raises the photo storage limit in .env, restarts the app, and 
   assert.match(env, /CHAT_ENCRYPTION_KEY=keep-me-too\n/);
   assert.equal(calls(server).filter((c) => /^pm2 restart/.test(c)).length, 1);
 
-  assert.equal(run(server, ['photo-limit', '20000']).status, 0);
+  assert.equal((await run(server, ['photo-limit', '20000'])).status, 0);
   assert.equal((fs.readFileSync(server.envFile, 'utf8').match(/^MEDIA_QUOTA_MB=/gm) || []).length, 1, 'the line is replaced, never duplicated');
   assert.match(fs.readFileSync(server.envFile, 'utf8'), /^MEDIA_QUOTA_MB=20000$/m);
 });
