@@ -44,6 +44,8 @@ export const hrService = {
   getHrSettings: async () => (await api.get('/hr/settings')).data,
   updateHrSettings: async (payload) => (await api.patch('/hr/settings', payload)).data,
   sendTestEmail: async () => (await api.post('/hr/settings/test-email')).data,
+  // Every table of the app, for the Admin's "Download all app data" (a big answer: allow it a few minutes).
+  getAllAppData: async () => (await api.get('/data-export', { timeout: 300000 })).data,
 
   listChatPeople: async () => (await api.get('/hr/chat/people')).data,
   listThreads: async () => (await api.get('/hr/chat/threads')).data,

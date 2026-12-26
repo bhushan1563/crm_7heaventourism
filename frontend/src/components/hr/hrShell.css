@@ -1233,3 +1233,20 @@ html .hr-chat-layout .hr-chat-messages[data-wallpaper='night'] .hr-chat-bubble:n
 /* Onboarding: the person's photo in the Admin's verification list */
 .hr-queue-photo { display: inline-block; width: 72px; height: 72px; border-radius: 12px; overflow: hidden; border: 1px solid var(--border-color); margin-bottom: 6px; flex: 0 0 auto; }
 .hr-queue-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+/* Chat audit on a phone: the same one-pane-at-a-time behaviour as the normal chat */
+@media (max-width: 760px) {
+  .hr-chat-audit-layout { height: calc(100dvh - 56px - 16px - 8px - env(safe-area-inset-bottom) - 110px); min-height: 360px; }
+  .hr-chat-audit-layout .hr-chat-threads { height: 100%; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  .hr-chat-audit-layout.is-chat-open { height: calc(100dvh - 56px - 16px - 8px - env(safe-area-inset-bottom)); }
+  .hr-chat-audit-layout .hr-chat-conv-head { padding-top: 8px; }
+  .hr-chat-audit-layout .hr-chat-messages { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 10px; }
+  .hr-chat-audit-layout .hr-audit-delete-label { display: none; } /* the bin icon alone is enough on a small screen */
+  .hr-chat-audit-layout .hr-audit-delete { padding: 8px 10px; }
+}
+
+/* Settings: "Download all app data" */
+.hr-data-export-card .page-actions { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 10px; }
+.hr-data-export-note { display: flex; align-items: flex-start; gap: 6px; }
+.hr-data-export-note svg { flex: 0 0 auto; margin-top: 3px; color: #B45309; }
+@media (max-width: 760px) { .hr-data-export-card .page-actions .btn { flex: 1 1 100%; justify-content: center; } }

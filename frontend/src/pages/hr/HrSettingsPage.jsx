@@ -9,6 +9,7 @@ import PageLoader from '../../components/PageLoader';
 import DepartmentsPanel from '../../components/hr/DepartmentsPanel';
 import PayslipSettingsPanel from '../../components/hr/payslip/PayslipSettingsPanel';
 import SmtpSettingsPanel from '../../components/hr/SmtpSettingsPanel';
+import DataExportPanel from '../../components/hr/DataExportPanel';
 import '../itineraries.css';
 import '../../components/hr/hrShell.css';
 
@@ -149,6 +150,7 @@ export const HrSettingsPage = () => {
       {!loadError && <SmtpSettingsPanel />}
       <PayslipSettingsPanel />
       <DepartmentsPanel />
+      <DataExportPanel />
     </div>
   );
 };

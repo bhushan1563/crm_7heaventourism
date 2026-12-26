@@ -56,6 +56,10 @@ const EditableCell = ({ value, onSave, placeholder }) => {
   );
 };
 
+const norm = (s) => String(s || '').trim().toLowerCase();
+/** True when the department is just the role again ("Ops" / "Ops"), so showing both would repeat the same word. */
+const sameWords = (department, role) => Boolean(norm(department)) && norm(department) === norm(role);
+
 /** The detail flyout for one employee - department, employee ID and notification email, editable in place. */
 const EmployeeFlyout = ({ row, departments, onSave, onClose }) => (
   <aside className="hr-emp-flyout">
@@ -235,7 +239,8 @@ export const EmployeeManagementPage = () => {
                     <Avatar firstName={row.firstName} lastName={row.lastName} avatar={row.avatar} size={44} />
                     <span className="hr-emp-card-name">{row.firstName} {row.lastName}</span>
                     <span className="hr-emp-card-role">{row.role}</span>
-                    <span className="hr-emp-card-dept">{row.department?.name || 'Unassigned'}</span>
+                    {/* A person who came from the CRM already has their department as their role ("Ops"): say it once, not twice. */}
+                    {sameWords(row.department?.name, row.role) ? null : <span className="hr-emp-card-dept">{row.department?.name || 'Unassigned'}</span>}
                     <PresenceChip record={todayByUser[String(row._id)]} />
                     <span className={`hr-status-chip ${HR_STATUS_TAG[row.hrStatus]}`}>{HR_STATUS_LABEL[row.hrStatus]}</span>
                   </button>

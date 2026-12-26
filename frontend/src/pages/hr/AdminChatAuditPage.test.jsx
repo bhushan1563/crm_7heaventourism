@@ -75,6 +75,30 @@ describe('an Admin deleting from the audit', () => {
   });
 });
 
+describe('an Admin on a phone', () => {
+  const originalMatchMedia = window.matchMedia;
+  beforeEach(() => {
+    window.matchMedia = (query) => ({ matches: true, media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
+  });
+  afterEach(() => { window.matchMedia = originalMatchMedia; });
+
+  it('sees the conversation list first, then one conversation full-screen with a way back', async () => {
+    hrService.adminListThreads.mockResolvedValue({ success: true, data: [thread] });
+    hrService.adminListMessages.mockResolvedValue({ success: true, data: [message] });
+    const { container } = show();
+    expect(await screen.findByText('Asha Rao & Raj Shah')).toBeInTheDocument();
+    const layout = container.querySelector('.hr-chat-audit-layout');
+    expect(layout.classList.contains('is-chat-open')).toBe(false); // list only
+    await userEvent.click(screen.getByText('Asha Rao & Raj Shah'));
+    expect(await screen.findByText('Hello Raj')).toBeInTheDocument(); // the chat itself is on screen
+    expect(layout.classList.contains('is-chat-open')).toBe(true);
+    await userEvent.click(screen.getByRole('button', { name: 'Back to conversations' }));
+    expect(layout.classList.contains('is-chat-open')).toBe(false);
+    expect(screen.queryByText('Hello Raj')).not.toBeInTheDocument();
+    expect(screen.getByText('Asha Rao & Raj Shah')).toBeInTheDocument();
+  });
+});
+
 describe('a non-admin', () => {
   it('is told the page is for administrators', async () => {
     h.user = { _id: 'u1', firstName: 'Asha', lastName: 'Rao', role: 'Sales' };

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { AlertCircle, ShieldAlert, Trash2, Users } from 'lucide-react';
+import { AlertCircle, ArrowLeft, ShieldAlert, Trash2, Users } from 'lucide-react';
+import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import ConfirmDialog from '../../components/ConfirmDialog';
@@ -40,6 +41,8 @@ export const AdminChatAuditPage = () => {
   const { user } = useAuth();
   const isAdmin = user?.role === 'Admin' || user?.role === 'SuperAdmin';
   const { showToast } = useToast();
+  // On a phone only one pane fits: the list of conversations, or the open conversation (with a back button) - like the normal chat.
+  const isPhone = useMediaQuery('(max-width: 760px)');
   const [pendingDelete, setPendingDelete] = useState(null); // { kind: 'thread' | 'message', thread, message? }
   const [deleting, setDeleting] = useState(false);
   const [threads, setThreads] = useState([]);
@@ -122,7 +125,7 @@ export const AdminChatAuditPage = () => {
       {loadError ? (
         <div className="hr-soon" role="alert"><AlertCircle size={28} /><p>{loadError}</p></div>
       ) : (
-        <div className="hr-chat-layout">
+        <div className={`hr-chat-layout hr-chat-audit-layout${isPhone && activeThread ? ' is-chat-open' : ''}`}>
           <div className="hr-chat-threads">
             {threads.length === 0 ? (
               <p className="hr-soon-tag">No conversations yet.</p>
@@ -146,10 +149,13 @@ export const AdminChatAuditPage = () => {
           </div>
           <div className="hr-chat-conversation">
             {!activeThread ? (
-              <p className="hr-soon-tag">Pick a conversation to audit.</p>
+              <div className="hr-empty-center"><p className="hr-soon-tag">Pick a conversation to audit.</p></div>
             ) : (
               <>
                 <div className="hr-chat-conv-head">
+                  <button type="button" className="hr-chat-widget-icon-btn hr-chat-back" onClick={() => { setActiveId(null); setMessages([]); }} aria-label="Back to conversations">
+                    <ArrowLeft size={20} />
+                  </button>
                   <Avatar {...threadAvatarProps(activeThread)} size={36} />
                   <span className="hr-chat-conv-head-info">
                     <span className="hr-chat-conv-head-name">{threadLabel(activeThread)}</span>
@@ -158,7 +164,7 @@ export const AdminChatAuditPage = () => {
                     </span>
                   </span>
                   <button type="button" className="btn btn-outline btn-sm hr-audit-delete" style={{ marginLeft: 'auto' }} onClick={() => setPendingDelete({ kind: 'thread', thread: activeThread })}>
-                    <Trash2 size={14} /> Delete conversation
+                    <Trash2 size={14} /> <span className="hr-audit-delete-label">Delete conversation</span>
                   </button>
                 </div>
                 <div className="hr-chat-messages">

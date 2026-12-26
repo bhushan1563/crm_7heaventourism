@@ -1,7 +1,7 @@
 import React from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 const h = vi.hoisted(() => ({ user: { _id: 'admin1', firstName: 'Admin', lastName: 'User', role: 'Admin' }, showToast: vi.fn() }));
@@ -38,6 +38,30 @@ describe('an Admin', () => {
     await userEvent.click(screen.getByText('Asha Rao'));
     await userEvent.selectOptions(await screen.findByLabelText('Department for Asha Rao'), 'd1');
     await waitFor(() => expect(hrService.updateEmployee).toHaveBeenCalledWith('u1', { department: 'd1' }));
+  });
+
+  it('says the department once: a person whose department is just their role ("Ops" / "Ops") shows it a single time', async () => {
+    const person = (id, name, role, department) => ({ _id: id, firstName: name, lastName: 'Test', email: `${id}@x.in`, role, hrStatus: 'verified', department, employeeId: '', notificationEmail: '' });
+    hrService.listEmployees.mockResolvedValue({
+      success: true,
+      data: [
+        person('u1', 'Radha', 'Ops', { _id: 'd1', name: 'Ops' }),
+        person('u2', 'Mayuri', 'Ops', null),
+        person('u3', 'Asha', 'Sales', { _id: 'd2', name: 'Operations' }),
+        person('u4', 'Raj', 'Ops', { _id: 'd1', name: ' ops ' })
+      ]
+    });
+    show();
+    const card = async (name) => (await screen.findByText(new RegExp(`^${name} Test$`))).closest('button');
+    const radha = await card('Radha');
+    expect(within(radha).getAllByText('Ops')).toHaveLength(1);
+    expect(within(await card('Raj')).getAllByText('Ops')).toHaveLength(1); // whatever the capitals or spaces
+    const mayuri = await card('Mayuri');
+    expect(within(mayuri).getByText('Ops')).toBeInTheDocument();
+    expect(within(mayuri).getByText('Unassigned')).toBeInTheDocument(); // still tells an admin who has no department yet
+    const asha = await card('Asha');
+    expect(within(asha).getByText('Sales')).toBeInTheDocument();
+    expect(within(asha).getByText('Operations')).toBeInTheDocument(); // a real, different department still shows
   });
 
   it('switches to Table View and can assign a department there too', async () => {

@@ -54,6 +54,14 @@ export const passwordLimiter = rateLimit({
     res.status(429).json({ success: false, message: 'Too many failed attempts. Please try again in 15 minutes.' })
 });
 
+/** Downloading all of the app's data reads every table: a few times an hour is plenty for a person, and stops a runaway script. */
+export const dataExportLimiter = limiter({
+  windowMs: 60 * 60 * 1000,
+  limit: 10,
+  message: 'You have downloaded all the data 10 times in the last hour. Please try again a little later.',
+  keyGenerator: (req) => (req.user ? `u:${req.user._id}` : ipKeyGenerator(req.ip))
+});
+
 /** OCR is CPU and memory heavy: cap it per user/IP. */
 export const scanLimiter = limiter({
   windowMs: 60 * 1000,

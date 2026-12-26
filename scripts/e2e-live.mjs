@@ -379,6 +379,26 @@ try {
   check('they can reply from their screen, and the colleague receives it', ninaReplyReached);
   const ninaPeople = (await api('/people', { token: ninaUser.token })).body.data || [];
   check('they can find every colleague, enrolled or not, to start new chats', ninaPeople.length >= 4, `${ninaPeople.length} people`);
+
+  // --- Admin on a phone: the Chat Audit shows the conversation list, then the chosen conversation full-width with a way back
+  const pAudit = await session(Admin, `${BASE}/hr/chat-audit`, 390, 800);
+  await until('audit list', async () => (await pAudit.eval(`document.querySelectorAll('.hr-chat-thread-row').length`)) >= 1, 12000).catch(() => {});
+  check('phone audit: opens on the list of conversations, with the conversation pane hidden', await pAudit.eval(`!!document.querySelector('.hr-chat-audit-layout:not(.is-chat-open)') && !document.querySelector('.hr-chat-audit-layout .hr-chat-conversation').offsetParent && !!document.querySelector('.hr-chat-threads').offsetParent`));
+  await pAudit.eval(`document.querySelector('.hr-chat-thread-row').click(); true`); await sleep(1200);
+  const au = JSON.parse(await pAudit.eval(`(() => { const msgs = document.querySelector('.hr-chat-audit-layout .hr-chat-messages'); const conv = document.querySelector('.hr-chat-audit-layout .hr-chat-conversation'); const r = conv.getBoundingClientRect(); return JSON.stringify({ open: !!document.querySelector('.hr-chat-audit-layout.is-chat-open'), convVisible: !!conv.offsetParent, listHidden: !document.querySelector('.hr-chat-threads').offsetParent, fits: r.left >= 0 && r.right <= innerWidth + 1, text: msgs ? msgs.innerText.length : 0, msgsHeight: msgs ? msgs.clientHeight : 0, back: !!document.querySelector('.hr-chat-audit-layout .hr-chat-back') && !!document.querySelector('.hr-chat-audit-layout .hr-chat-back').offsetParent, docScroll: document.scrollingElement.scrollWidth - document.scrollingElement.clientWidth }); })()`));
+  check('phone audit: tapping a conversation shows its messages full-width (readable, nothing hidden or off-screen)', au.open && au.convVisible && au.listHidden && au.fits && au.text > 20 && au.msgsHeight > 150 && au.docScroll <= 1, JSON.stringify(au));
+  check('phone audit: the back arrow returns to the list', au.back && (await pAudit.eval(`document.querySelector('.hr-chat-audit-layout .hr-chat-back').click(); true`)) && (await sleep(400), await pAudit.eval(`!document.querySelector('.hr-chat-audit-layout.is-chat-open') && !!document.querySelector('.hr-chat-threads').offsetParent`)));
+
+  // --- Admin: Settings -> Download all app data (the real endpoint, real tables), and nobody else sees the card
+  const pSet = await session(Admin, `${BASE}/hr/settings`);
+  await until('export card', async () => /Download all app data/.test(await pSet.text()), 12000).catch(() => {});
+  check('Settings shows the "Download all app data" card to an Admin, with both buttons', /Download all app data/.test(await pSet.text()) && /Download Excel/.test(await pSet.text()) && /Download single CSV/.test(await pSet.text()));
+  const dl = await pSet.eval(`(async () => { const r = await fetch('/api/data-export', { headers: { Authorization: 'Bearer ' + localStorage.getItem('7heaven_token') } }); const j = await r.json(); return JSON.stringify({ ok: j.success, tables: (j.collections || []).length, users: ((j.collections || []).find((c) => c.name === 'users') || {}).count, hasHash: (((j.collections || []).find((c) => c.name === 'users') || {}).rows || []).every((u) => /^[$]2[aby][$]/.test(u.password || '')) }); })()`);
+  const dlj = JSON.parse(dl);
+  check('the endpoint returns every table and the people\'s scrambled passwords to an Admin', dlj.ok && dlj.tables >= 5 && dlj.users >= 5 && dlj.hasHash, dl);
+  const pSales = await session(C, `${BASE}/hr/settings`);
+  await sleep(2500);
+  check('a Sales user never sees the card', !/Download all app data/.test(await pSales.text()));
 } catch (e) {
   if (e.message !== '__done') { log('ABORTED:', e.message); results.push(['harness completed', false]); }
 } finally {
