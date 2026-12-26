@@ -21,6 +21,8 @@ Everything below the line "Prepare" is needed by **A and B**.
      If the password contains `@ : / ? # %`, URL-encode it (`@` becomes `%40`).
    - Already have data? It stays in Atlas; the new server just connects to the same database. To move data between databases use
      `npm run backup-db` + `npm run restore-db` (see *Backups*).
+   - **Atlas free tier full (512 MB)?** The database can live on the VPS itself instead. A tested, step-by-step, reversible move (with a proof
+     that every stored byte is identical) is in [MIGRATE_TO_VPS_MONGO.md](MIGRATE_TO_VPS_MONGO.md).
 2. **Domain.** Create an **A record** for the name you will use (e.g. `crm.example.com`) pointing at the VPS IP
    (hPanel -> Domains -> DNS / DNS Zone). It can take a few minutes to spread; HTTPS cannot be issued before it does.
 3. **The code**, in one of two ways:

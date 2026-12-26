@@ -22,6 +22,7 @@ user has a **My Profile** page (photo, name, phone, password) under the account 
 ├─ deploy/               Hostinger VPS: setup-vps.sh (server setup), setup-cicd.sh (auto-deploy key), add-domain.sh (own domain + HTTPS), deploy.sh, PM2, Nginx
 ├─ scripts/              create-admin, import-legacy-csv, backup-db / restore-db, package-release
 ├─ docs/DEPLOYMENT.md    Step-by-step: Hostinger VPS, Hostinger Node.js hosting, Vercel, backups, troubleshooting
+├─ docs/MIGRATE_TO_VPS_MONGO.md   Move the database from Atlas onto the VPS safely (check, prepare, rehearse, cutover, rollback)
 └─ package.json          workspaces + root scripts (single install, single lockfile)
 ```
 
