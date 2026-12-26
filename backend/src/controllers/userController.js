@@ -3,6 +3,7 @@ import UserModel from '../models/User.js';
 import RightModel from '../models/Right.js';
 import { isAdminRole, isValidEmail, pick, passwordProblem } from '../utils/security.js';
 import { friendlyMessage } from '../utils/errors.js';
+import { departmentAfterRoleChange, departmentForRole } from '../utils/roleDepartments.js';
 
 const ASSIGNABLE_ROLES = ['Admin', 'Sales', 'Ops', 'Viewer'];
 const UPDATABLE_FIELDS = ['email', 'firstName', 'lastName', 'phone', 'active', 'role', 'password'];
@@ -97,7 +98,8 @@ export const createUser = async (req, res) => {
       lastName,
       active: active !== false,
       role,
-      phone: typeof phone === 'string' ? phone : ''
+      phone: typeof phone === 'string' ? phone : '',
+      department: (await departmentForRole(role))?._id || null // a CRM person starts in the team of their role
     });
     const newUser = created.toObject();
     delete newUser.password;
@@ -175,6 +177,11 @@ export const updateUser = async (req, res) => {
       if (weakPassword) return fail(res, weakPassword);
       updateData.password = await bcrypt.hash(updateData.password, 10);
       updateData.passwordChangedAt = new Date(Math.floor(Date.now() / 1000) * 1000); // sign the user out everywhere
+    }
+
+    if (updateData.role !== undefined) {
+      const moved = await departmentAfterRoleChange(existing, updateData.role);
+      if (moved) updateData.department = moved;
     }
 
     const updated = await UserModel.findByIdAndUpdate(existing._id, updateData, { new: true, runValidators: true }).select('-password');

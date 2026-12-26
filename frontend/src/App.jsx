@@ -50,6 +50,7 @@ const HrSettingsPage = lazyWithReload(() => import('./pages/hr/HrSettingsPage'))
 const DailyTasksPage = lazyWithReload(() => import('./pages/hr/DailyTasksPage'));
 const ChatPage = lazyWithReload(() => import('./pages/hr/ChatPage'));
 const AdminChatAuditPage = lazyWithReload(() => import('./pages/hr/AdminChatAuditPage'));
+const SettingsPage = lazyWithReload(() => import('./pages/SettingsPage'));
 const NotFoundPage = lazyWithReload(() => import('./pages/NotFoundPage'));
 
 export function App() {
@@ -94,6 +95,7 @@ export function App() {
                     <Route path="/users" element={<UserManagementPage />} />
                     <Route path="/rights" element={<RightsPage />} />
                     <Route path="/notes-policies" element={<MasterTextPage />} />
+                    <Route path="/settings" element={<SettingsPage />} />
                     <Route path="/profile" element={<ProfilePage />} />
                     <Route path="/scanner" element={<MobileScannerPage />} />
                     <Route path="/flight-check" element={<FlightCheckPage />} />

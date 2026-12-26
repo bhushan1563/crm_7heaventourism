@@ -19,6 +19,7 @@ import {
   Plane,
   BriefcaseBusiness,
   MessageSquare,
+  Settings,
   X
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -72,7 +73,7 @@ export const Sidebar = ({ isCollapsed, isMobile = false, isOpen = false, onClose
       label: 'Administration',
       items: [
         { to: '/users', label: 'User Management', icon: UserCog },
-        ...(isAdmin ? [{ to: '/notes-policies', label: 'Notes & Policies', icon: ScrollText }, { to: '/rights', label: 'Rights & Security', icon: ShieldCheck }] : [])
+        ...(isAdmin ? [{ to: '/notes-policies', label: 'Notes & Policies', icon: ScrollText }, { to: '/rights', label: 'Rights & Security', icon: ShieldCheck }, { to: '/settings', label: 'Settings', icon: Settings }] : [])
       ]
     }
   ];

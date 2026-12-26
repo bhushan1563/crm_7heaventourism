@@ -1250,3 +1250,51 @@ html .hr-chat-layout .hr-chat-messages[data-wallpaper='night'] .hr-chat-bubble:n
 .hr-data-export-note { display: flex; align-items: flex-start; gap: 6px; }
 .hr-data-export-note svg { flex: 0 0 auto; margin-top: 3px; color: #B45309; }
 @media (max-width: 760px) { .hr-data-export-card .page-actions .btn { flex: 1 1 100%; justify-content: center; } }
+
+/* ---------- Employee Management on phones: compact rows, easy filters, details as a bottom sheet ---------- */
+@media (max-width: 760px) {
+  .hr-emp-presence-bar { flex-wrap: nowrap; gap: 6px; }
+  .hr-emp-presence-tab { flex: 1 1 0; justify-content: center; padding: 8px 6px; font-size: 0.74rem; white-space: nowrap; min-width: 0; }
+  .hr-emp-toolbar { display: grid; grid-template-columns: 1fr; gap: 8px; }
+  .hr-emp-search { flex: none; width: 100%; }
+  .hr-emp-toolbar .form-select { width: 100%; }
+  .hr-view-toggle { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
+  .hr-view-toggle-btn { justify-content: center; padding: 10px 8px; }
+
+  /* one person per row: picture on the left, name / role / department beside it, status chips under them */
+  .hr-emp-grid { grid-template-columns: 1fr; gap: 10px; width: 100%; }
+  .hr-emp-card {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 14px;
+    row-gap: 3px;
+    align-items: center;
+    justify-items: start;
+    text-align: left;
+    padding: 12px 14px;
+  }
+  .hr-emp-card > :first-child { grid-row: 1 / span 5; align-self: center; }
+  .hr-emp-card > :not(:first-child) { grid-column: 2; max-width: 100%; }
+  .hr-emp-card-name { margin-top: 0; font-size: 0.95rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+  .hr-emp-card-role { font-size: 0.8rem; }
+  .hr-emp-card-dept { margin: 0; }
+  .hr-emp-card:hover { transform: none; }
+
+  /* the details open over the list, from the bottom, instead of far below a long list */
+  .hr-emp-flyout {
+    position: fixed;
+    left: 0; right: 0; bottom: 0; top: auto;
+    width: auto;
+    max-height: 82vh;
+    overflow-y: auto;
+    z-index: 1300;
+    border-radius: 18px 18px 0 0;
+    padding: 18px 16px calc(22px + env(safe-area-inset-bottom, 0px));
+    box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.25), 0 0 0 100vmax rgba(15, 23, 42, 0.45);
+  }
+  .hr-emp-flyout .form-select, .hr-emp-flyout .form-input { width: 100%; }
+
+  /* the table keeps its columns and scrolls sideways inside its own box, not the whole page */
+  .hr-emp-layout .table-container { width: 100%; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .hr-emp-layout .luxury-table td .form-select { min-width: 150px; }
+}

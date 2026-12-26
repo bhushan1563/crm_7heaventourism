@@ -19,6 +19,8 @@ const hrSettingsSchema = new mongoose.Schema(
     // The address the app is opened at (https://crm.example.com): emails link into it. Empty = emails carry no links.
     appUrl: { type: String, default: '' },
     locationTrackingEnabled: { type: Boolean, default: true },
+    // Set once the departments that match the CRM roles were created and everyone without a department was filled in (utils/roleDepartments.js).
+    roleDepartmentsSyncedAt: { type: Date, default: null },
     smtp: {
       host: { type: String, default: '' },
       port: { type: Number, default: 587 },

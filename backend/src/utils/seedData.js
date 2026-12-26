@@ -1,6 +1,7 @@
 import UserModel from '../models/User.js';
 import RightModel from '../models/Right.js';
 import { config } from '../config/env.js';
+import { syncRoleDepartmentsOnce } from './roleDepartments.js';
 
 const modules = ['guest_list', 'supplier_list', 'quotations', 'users', 'rights', 'scanner', 'reports'];
 
@@ -77,6 +78,8 @@ export const seedDatabase = async () => {
   try {
     await bootstrapAdmin();
     await ensureRoleRights();
+    const filled = await syncRoleDepartmentsOnce();
+    if (filled) console.log(`[7Heaven Seed] Put ${filled} people into the department of their role.`);
   } catch (err) {
     console.error('[7Heaven Seed] Error seeding database:', err.message);
   }

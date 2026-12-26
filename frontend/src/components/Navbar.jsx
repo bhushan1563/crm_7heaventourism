@@ -24,6 +24,7 @@ const PAGES = [
   ['/users', 'Administration', 'User & Staff Management'],
   ['/rights', 'Administration', 'Access Rights & Security'],
   ['/notes-policies', 'Administration', 'Notes & Policies'],
+  ['/settings', 'Administration', 'Settings'],
   ['/profile', 'Account', 'My Profile']
 ];
 

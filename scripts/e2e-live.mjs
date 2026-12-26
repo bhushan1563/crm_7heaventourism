@@ -389,6 +389,18 @@ try {
   check('phone audit: tapping a conversation shows its messages full-width (readable, nothing hidden or off-screen)', au.open && au.convVisible && au.listHidden && au.fits && au.text > 20 && au.msgsHeight > 150 && au.docScroll <= 1, JSON.stringify(au));
   check('phone audit: the back arrow returns to the list', au.back && (await pAudit.eval(`document.querySelector('.hr-chat-audit-layout .hr-chat-back').click(); true`)) && (await sleep(400), await pAudit.eval(`!document.querySelector('.hr-chat-audit-layout.is-chat-open') && !!document.querySelector('.hr-chat-threads').offsetParent`)));
 
+  // --- Admin on a phone: Employee Management is one compact row per person, filters fit, and the details open as a bottom sheet
+  const pEmp = await session(Admin, `${BASE}/hr/employees`, 390, 800);
+  await until('employee cards', async () => (await pEmp.eval(`document.querySelectorAll('.hr-emp-card').length`)) >= 3, 12000).catch(() => {});
+  const shot = async (page, name) => { if (!process.env.E2E_SHOT_DIR) return; const r = await page.send('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(path.join(process.env.E2E_SHOT_DIR, name), Buffer.from(r.result.data, 'base64')); };
+  await shot(pEmp, 'employees-phone.png');
+  const em = JSON.parse(await pEmp.eval(`(() => { const cards = [...document.querySelectorAll('.hr-emp-card')]; const c = cards[0].getBoundingClientRect(); const tabs = [...document.querySelectorAll('.hr-emp-presence-tab')].map((x) => x.getBoundingClientRect()); const search = document.querySelector('.hr-emp-search').getBoundingClientRect(); return JSON.stringify({ n: cards.length, cardWidth: Math.round(c.width), cardHeight: Math.round(c.height), oneColumn: new Set(cards.map((x) => Math.round(x.getBoundingClientRect().left))).size === 1, sideways: document.scrollingElement.scrollWidth - document.scrollingElement.clientWidth, tabsOneRow: new Set(tabs.map((x) => Math.round(x.top))).size === 1 && tabs.every((x) => x.right <= innerWidth), searchFull: search.width > 300 && search.right <= innerWidth }); })()`));
+  check('phone employees: one person per row, compact, filters fit the screen, nothing scrolls sideways', em.n >= 3 && em.oneColumn && em.cardHeight <= 130 && em.sideways <= 1 && em.tabsOneRow && em.searchFull, JSON.stringify(em));
+  await pEmp.eval(`document.querySelector('.hr-emp-card').click(); true`); await sleep(500);
+  await shot(pEmp, 'employees-phone-details.png');
+  const fl = JSON.parse(await pEmp.eval(`(() => { const f = document.querySelector('.hr-emp-flyout'); const r = f.getBoundingClientRect(); return JSON.stringify({ bottomSheet: getComputedStyle(f).position === 'fixed', inView: r.left >= 0 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1 && r.top >= 0 }); })()`));
+  check('phone employees: tapping a person opens their details as a sheet in view (not far below the list)', fl.bottomSheet && fl.inView, JSON.stringify(fl));
+
   // --- Admin: Settings -> Download all app data (the real endpoint, real tables), and nobody else sees the card
   const pSet = await session(Admin, `${BASE}/hr/settings`);
   await until('export card', async () => /Download all app data/.test(await pSet.text()), 12000).catch(() => {});
@@ -396,9 +408,14 @@ try {
   const dl = await pSet.eval(`(async () => { const r = await fetch('/api/data-export', { headers: { Authorization: 'Bearer ' + localStorage.getItem('7heaven_token') } }); const j = await r.json(); return JSON.stringify({ ok: j.success, tables: (j.collections || []).length, users: ((j.collections || []).find((c) => c.name === 'users') || {}).count, hasHash: (((j.collections || []).find((c) => c.name === 'users') || {}).rows || []).every((u) => /^[$]2[aby][$]/.test(u.password || '')) }); })()`);
   const dlj = JSON.parse(dl);
   check('the endpoint returns every table and the people\'s scrambled passwords to an Admin', dlj.ok && dlj.tables >= 5 && dlj.users >= 5 && dlj.hasHash, dl);
+  await pSet.goto(`${BASE}/settings`);
+  await until('crm settings', async () => /Download all app data/.test(await pSet.text()), 12000).catch(() => {});
+  check('the CRM\'s own Settings page (sidebar > Administration > Settings) has the download card for an Admin', /Download all app data/.test(await pSet.text()) && await pSet.eval(`!![...document.querySelectorAll('.sidebar-link')].find((a) => a.innerText.trim() === 'Settings')`));
   const pSales = await session(C, `${BASE}/hr/settings`);
   await sleep(2500);
   check('a Sales user never sees the card', !/Download all app data/.test(await pSales.text()));
+  await pSales.goto(`${BASE}/settings`); await sleep(2000);
+  check('...nor on the CRM Settings page, which has no Settings link for them', !/Download all app data/.test(await pSales.text()) && !(await pSales.eval(`!![...document.querySelectorAll('.sidebar-link')].find((a) => a.innerText.trim() === 'Settings')`)));
 } catch (e) {
   if (e.message !== '__done') { log('ABORTED:', e.message); results.push(['harness completed', false]); }
 } finally {
